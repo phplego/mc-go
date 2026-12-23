@@ -568,7 +568,7 @@ func (a *session) panelKey(e *tcell.EventKey) bool {
 			return a.confirmScreens()
 		}
 		if a.settings.ConfirmExit {
-			a.view.Options = &ui.Prompt{Title: "Quit", Message: "Do you really want to quit?", Buttons: []string{"Yes", "No"}}
+			a.view.Options = &ui.Prompt{Title: "The Midnight Commander", Message: "Do you really want to quit the Midnight Commander?", Buttons: []string{"Yes", "No"}}
 			return false
 		}
 		return a.canQuitShell()

@@ -12,6 +12,7 @@ import (
 	"syscall"
 	"time"
 
+	"mc-go/internal/i18n"
 	"mc-go/internal/vfs"
 )
 
@@ -270,11 +271,8 @@ func (p *Panel) Summary() string {
 	for i := len(digits) - 3; i > 0; i -= 3 {
 		digits = digits[:i] + "," + digits[i:]
 	}
-	unit := "file"
-	if count > 1 {
-		unit += "s"
-	}
-	return fmt.Sprintf(" %s B in %d %s ", digits, count, unit)
+	format := i18n.Plural("%s in %d file", "%s in %d files", count)
+	return " " + fmt.Sprintf(format, digits+" "+i18n.Text("B"), count) + " "
 }
 
 // Order identifies the visible column used for sorting.

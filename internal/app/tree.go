@@ -6,9 +6,11 @@ import (
 	"path/filepath"
 	"syscall"
 
-	"github.com/gdamore/tcell/v2"
+	"mc-go/internal/i18n"
 	"mc-go/internal/operations"
 	"mc-go/internal/ui"
+
+	"github.com/gdamore/tcell/v2"
 )
 
 // treeKey routes the same selection to a search field, the active listing
@@ -85,7 +87,7 @@ func (a *session) treeKey(tree *ui.Tree, e *tcell.EventKey) bool {
 		if path == "/" {
 			break
 		}
-		a.view.Options = &ui.Prompt{Title: "Delete", Message: "Delete " + path + "?", Buttons: []string{"Yes", "No"}}
+		a.view.Options = &ui.Prompt{Title: "Delete", Message: fmt.Sprintf(i18n.Translate("Delete %s?"), path), Buttons: []string{"Yes", "No"}}
 		a.onChoice = func(i int) error {
 			if i != 0 {
 				return nil

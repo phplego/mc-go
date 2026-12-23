@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"mc-go/internal/i18n"
 	"mc-go/internal/search"
 
 	"github.com/gdamore/tcell/v2"
@@ -88,12 +89,16 @@ func (r *FindResults) key(e *tcell.EventKey) string {
 		return [...]string{"Chdir", "Chdir", "Again", "Suspend", "Quit", "Panelize", "View", "Edit"}[r.focus]
 	case tcell.KeyRune:
 		// The mnemonic changes with the visible Suspend/Continue label.
-		if (!r.Paused && e.Rune() == 'u') || (r.Paused && e.Rune() == 't') {
-			r.resumed = r.Paused
-			r.focus = 3
-			return "Suspend"
+		for i, key := range r.actionKeys() {
+			if mnemonic(key, e.Rune()) {
+				if i == 2 {
+					r.resumed = r.Paused
+					r.focus = 3
+				}
+				return []string{"Chdir", "Again", "Suspend", "Quit", "Panelize", "View", "Edit"}[i]
+			}
 		}
-		return map[rune]string{'c': "Chdir", 'a': "Again", 'q': "Quit", 'l': "Panelize", 'v': "View", 'e': "Edit"}[e.Rune()]
+		return ""
 	default:
 		switch e.Key() {
 		case tcell.KeyUp:
@@ -116,6 +121,14 @@ func (r *FindResults) key(e *tcell.EventKey) string {
 	r.resumed = false
 	r.moved = true
 	return ""
+}
+
+func (r *FindResults) actionKeys() []string {
+	toggle := "S&uspend"
+	if r.Paused {
+		toggle = "Con&tinue"
+	}
+	return []string{"&Chdir", "&Again", toggle, "&Quit", "Pane&lize", "&View - F3", "&Edit - F4"}
 }
 
 // draw reserves the bottom eight rows for status, separators and actions.
@@ -157,42 +170,38 @@ func (r *FindResults) draw(v View) {
 	f.scrollbar(r.top, r.index, r.height, len(r.rows))
 	f.rule(f.h - 8)
 	if r.count > 0 {
-		f.text(4, f.h-7, f.base, fmt.Sprintf("Found: %d", r.count))
+		f.text(4, f.h-7, f.base, fmt.Sprintf(i18n.Format("Found: %lu"), r.count))
 	}
-	status, button := "Searching", "[ Suspend ]"
+	status := "Searching"
 	if r.Done {
 		status = "Finished"
-		if r.Ignored == 1 {
-			status += " (ignored 1 directory)"
-		} else if r.Ignored > 1 {
-			status += fmt.Sprintf(" (ignored %d directories)", r.Ignored)
+		if r.Ignored > 0 {
+			format := i18n.Plural("Finished (ignored %zu directory)", "Finished (ignored %zu directories)", r.Ignored)
+			status = fmt.Sprintf(strings.ReplaceAll(format, "%zu", "%d"), r.Ignored)
 		}
 	}
 	if r.Paused {
-		status, button = "Stopped", "[ Continue ]"
+		status = "Stopped"
 	}
-	f.text(4, f.h-6, f.base, status)
+	f.text(4, f.h-6, f.base, i18n.Translate(status))
 	f.rule(f.h - 5)
-	x, y := (f.w-42)/2, f.h-4
-	hot := 3
-	if r.Paused {
-		x--
-		hot = 5
-	}
-	f.control(1, x, y, "[< Chdir >]", 3)
-	f.control(2, x+12, y, "[ Again ]", 2)
+	keys := r.actionKeys()
 	if r.focus == 3 && r.Done && !r.Paused && r.resumed {
-		f.control(-1, x+22, y, button, hot)
-		v.ShowCursor(f.x+x+22+hot, f.y+y)
-	} else {
-		f.control(3, x+22, y, button, hot)
+		f.focus = -1
 	}
-	f.control(4, x+23+len(button), y, "[ Quit ]", 2)
-	if r.focus == 0 {
-		v.ShowCursor(f.x+x+3, f.y+y)
+	for row, buttons := range [][]string{keys[:4], keys[4:]} {
+		width := -1
+		for i, key := range buttons {
+			width += manualWidth(key, row == 0 && i == 0) + 1
+		}
+		x, y := (f.w-width)/2, f.h-4+row
+		for i, key := range buttons {
+			id := 1 + row*4 + i
+			cursor := f.drawButton(id, x, y, id == 1, key)
+			if id == 1 && r.focus == 0 || id == 3 && f.focus == -1 {
+				v.ShowCursor(f.x+cursor, f.y+y)
+			}
+			x += manualWidth(key, id == 1) + 1
+		}
 	}
-	x = (f.w - 40) / 2
-	f.control(5, x, y+1, "[ Panelize ]", 6)
-	f.control(6, x+13, y+1, "[ View - F3 ]", 2)
-	f.control(7, x+27, y+1, "[ Edit - F4 ]", 2)
 }

@@ -1,11 +1,12 @@
 package ui
 
 import (
-	"fmt"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
+	"mc-go/internal/i18n"
 	"mc-go/internal/operations"
 	"mc-go/internal/panel"
 	"mc-go/internal/vfs"
@@ -85,28 +86,48 @@ func NewDialog(key tcell.Key, p *panel.Panel, dest string, safeDelete, autoname,
 	if item.Directory {
 		kind = "directory"
 	}
-	if key == tcell.KeyF8 {
-		msg := fmt.Sprintf("Delete %s\n%q?", kind, name)
-		if count > 1 {
-			msg = fmt.Sprintf("Delete %d files?", count)
+	title := "Copy"
+	if key == tcell.KeyF6 {
+		title = "Move"
+	} else if key == tcell.KeyF8 {
+		title = "Delete"
+	}
+	format := "%o %f%n\"%s\"%m"
+	if count > 1 {
+		format = "%o %d %f%m"
+		dirs := 0
+		for _, row := range p.Rows {
+			if row.Marked && row.Directory {
+				dirs++
+			}
 		}
+		kind = "files"
+		if dirs == count {
+			kind = "directories"
+		} else if dirs != 0 {
+			kind = "files/directories"
+		}
+	}
+	sep, tail := " ", i18n.Text(" with source mask:")
+	if key == tcell.KeyF8 {
+		sep, tail = "\n", "?"
+	}
+	// Substitute once so percent signs in a filename remain literal.
+	// A catalog may contain "% m" instead of "%m". Never let a malformed
+	// operation marker turn into a printf directive or leak into the prompt.
+	format = strings.ReplaceAll(i18n.Text(format), " % m", "%m")
+	msg := strings.NewReplacer("%o", i18n.Text("FileOperation|"+title), "%f", i18n.Text(kind), "%n", sep, "%s", name, "%m", tail, "%d", strconv.Itoa(count)).Replace(format)
+	if key == tcell.KeyF8 {
 		d := &Dialog{title: "Delete", message: msg, controls: 2}
 		if safeDelete {
 			d.focus = 1
 		}
 		return d
 	}
-	title := "Copy"
-	if key == tcell.KeyF6 {
-		title = "Move"
-	}
-	source := fmt.Sprintf("%s %q", kind, name)
-	if count > 1 {
-		source = fmt.Sprintf("%d files", count)
-	} else if !strings.HasSuffix(dest, "/") {
+	if count <= 1 && !strings.HasSuffix(dest, "/") {
 		dest += "/"
 	}
-	return &Dialog{title: title, message: title + " " + source + " with source mask:", input: preset(dest), mask: preset("*"),
+	return &Dialog{title: title, message: msg, input: preset(dest), mask: preset("*"),
 		controls: 10, checked: [5]bool{false, preserve, false, false, true}, multiple: count > 1}
 }
 
@@ -144,6 +165,58 @@ func (d *Dialog) Key(e *tcell.EventKey, p *panel.Panel) bool {
 	}
 	if d.history != nil {
 		return d.historyKey(e)
+	}
+	if e.Key() == tcell.KeyRune && e.Rune() != ' ' {
+		switch d.title {
+		case "Delete":
+			if p == nil {
+				break
+			}
+			if mnemonic("&No", e.Rune()) {
+				return true
+			}
+			if mnemonic("&Yes", e.Rune()) {
+				d.focus = 0
+				return d.accept(p)
+			}
+		case "Error":
+			if mnemonic("&OK", e.Rune()) {
+				return true
+			}
+		case "Copy", "Move", "Create a new Directory", "Select", "Unselect", "Filter":
+			// Typing a name or mask must never submit a file operation.
+			if d.focus == 0 || d.focus == 8 {
+				break
+			}
+			var flags []string
+			if d.controls == 10 {
+				flags = transferKeys
+			} else if d.controls == 4 {
+				flags = selectionKeys
+			}
+			for i, key := range flags {
+				if mnemonic(key, e.Rune()) {
+					d.focus = i + 1
+					if i == 4 {
+						d.focus = 9
+					}
+					d.checked[i] = !d.checked[i]
+					return false
+				}
+			}
+			if d.controls != 4 {
+				if mnemonic("&Cancel", e.Rune()) {
+					return true
+				}
+				if mnemonic("&OK", e.Rune()) {
+					d.focus = d.controls - 2
+					if d.controls == 10 {
+						d.focus = 5
+					}
+					e = tcell.NewEventKey(tcell.KeyEnter, 0, 0)
+				}
+			}
+		}
 	}
 	switch e.Key() {
 	case tcell.KeyEnter:
@@ -359,7 +432,7 @@ func (d *Dialog) accept(p *panel.Panel) bool {
 // Relative targets are interpreted from the directory containing the new link.
 func Link(action string, p, other *panel.Panel, name string) *Dialog {
 	if action == "Link" {
-		return &Dialog{title: "Link", input: preset(""), message: "Link " + name + " to:", controls: 3}
+		return &Dialog{title: "Link", input: preset(""), message: strings.Replace(i18n.Translate("Link %s to:"), "%s", name, 1), controls: 3}
 	}
 	source := p.ChildPath(name)
 	// A relative link needs a common filesystem. Across hosts MC keeps

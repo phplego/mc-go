@@ -7,6 +7,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"mc-go/internal/i18n"
 	"mc-go/internal/search"
 	"mc-go/internal/ui"
 
@@ -185,7 +186,7 @@ func (d *document) confirmNext() {
 	d.start, d.end = d.pending[0][0], d.pending[0][1]
 	old := d.edit.Text[d.start:d.end]
 	next := d.pattern.Expand(old, d.replacementText)
-	d.prompt = &ui.Prompt{Title: "Confirm replace", Message: fmt.Sprintf("%q\nReplace with:\n%q", old, next), Buttons: []string{"Replace", "All", "Skip", "Cancel"}}
+	d.prompt = &ui.Prompt{Title: "Confirm replace", Message: fmt.Sprintf("%q\n%s\n%q", old, i18n.Translate("Replace with:"), next), Buttons: []string{"Replace", "All", "Skip", "Cancel"}}
 }
 
 // replace consumes only the original matches. All builds one contiguous

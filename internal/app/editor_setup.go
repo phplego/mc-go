@@ -5,6 +5,7 @@ import (
 	"os"
 	"strings"
 
+	"mc-go/internal/i18n"
 	"mc-go/internal/profile"
 	"mc-go/internal/ui"
 
@@ -57,7 +58,7 @@ func (d *document) save(closeFile bool, stage string) bool {
 		return false
 	}
 	if !closeFile && b.ConfirmSave && stage != "Save file" {
-		d.prompt = &ui.Prompt{Title: "Save file", Message: fmt.Sprintf("Confirm save file: \"%s\"", b.Path), Buttons: []string{"Save", "Cancel"}}
+		d.prompt = &ui.Prompt{Title: "Save file", Message: fmt.Sprintf(i18n.Translate("Confirm save file: \"%s\""), b.Path), Buttons: []string{"Save", "Cancel"}}
 		return false
 	}
 	if err := b.Save(); err != nil {
@@ -83,5 +84,5 @@ func setupSaved() *ui.Prompt {
 	if home, err := os.UserHomeDir(); err == nil && strings.HasPrefix(dir, home+"/") {
 		dir = "~" + dir[len(home):]
 	}
-	return &ui.Prompt{Title: "Setup", Message: "Setup saved to " + dir, Buttons: []string{"OK"}}
+	return &ui.Prompt{Title: "Setup", Message: fmt.Sprintf(i18n.Translate("Setup saved to %s"), dir), Buttons: []string{"OK"}}
 }

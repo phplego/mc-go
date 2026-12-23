@@ -1,10 +1,8 @@
 package ui
 
 import (
-	"strings"
-	"unicode"
-
 	"mc-go/internal/config"
+	"mc-go/internal/i18n"
 
 	"github.com/gdamore/tcell/v2"
 	"github.com/mattn/go-runewidth"
@@ -53,7 +51,7 @@ func (d *Dialog) hotlistKey(e *tcell.EventKey) bool {
 		}
 		return false
 	}
-	// Button accelerators in tab order. Zero is the list itself.
+	// The list itself activates the first button.
 	keys := "ttaucgerm" // Both the list and Change to activate the selection.
 	if h.moving {
 		keys = "ttucip"
@@ -87,8 +85,13 @@ func (d *Dialog) hotlistKey(e *tcell.EventKey) bool {
 	case tcell.KeyEnter:
 		action = rune(keys[d.focus])
 	case tcell.KeyRune:
-		action = unicode.ToLower(e.Rune())
-		if !strings.ContainsRune(keys, action) {
+		for i, key := range h.buttons() {
+			if mnemonic(key, e.Rune()) {
+				action = rune(keys[i+1])
+				break
+			}
+		}
+		if action == 0 {
 			return false
 		}
 	}
@@ -122,6 +125,13 @@ func (d *Dialog) hotlistKey(e *tcell.EventKey) bool {
 	return false
 }
 
+func (h *hotlist) buttons() []string {
+	if h.moving {
+		return []string{"Change &to", "&Up", "&Cancel", "&Insert", "A&ppend"}
+	}
+	return []string{"Change &to", "&Add current", "&Up", "&Cancel", "New &group", "New &entry", "&Remove", "&Move"}
+}
+
 // drawHotlist reserves the bottom rows for the selected path and both button rows.
 func (d *Dialog) drawHotlist(v View) {
 	cols, rows := v.Size()
@@ -134,7 +144,7 @@ func (d *Dialog) drawHotlist(v View) {
 	f.frame()
 	title := h.group.Name
 	if h.group.Parent == nil {
-		title = "Top level group"
+		title = i18n.Translate("Top level group")
 	}
 	width := f.w - 10
 	// The destination list uses the three path rows for more bookmarks.
@@ -142,7 +152,7 @@ func (d *Dialog) drawHotlist(v View) {
 	if h.moving {
 		h.height += 3
 	} else {
-		f.group(3, f.h-8, f.w-6, 3, "Directory path")
+		f.group(3, f.h-8, f.w-6, 3, i18n.Translate("Directory path"))
 	}
 	f.group(3, 2, f.w-6, h.height+2, runewidth.Truncate(title, width, ""))
 	f.rule(f.h - 5)
@@ -164,7 +174,7 @@ func (d *Dialog) drawHotlist(v View) {
 				label, detail = "..", ".."
 			} else if item.Path == "" {
 				label = "->" + label
-				detail = "Subgroup - press ENTER to see list"
+				detail = i18n.Translate("Subgroup - press ENTER to see list")
 			}
 		}
 		style := f.base
@@ -192,27 +202,26 @@ func (d *Dialog) drawHotlist(v View) {
 	}
 
 	y := f.h - 4
-	f.control(1, 3, y, "[< Change to >]", 10)
-	if h.moving {
-		f.control(2, 19, y, "[ Up ]", 2)
-		f.control(3, f.w-13, y, "[ Cancel ]", 2)
-		f.control(4, 3, y+1, "[ Insert ]", 2)
-		f.control(5, 14, y+1, "[ Append ]", 3)
-	} else {
-		// MC clears the entire previous label when the next path is shorter.
+	if !h.moving {
 		label := shortName(path, width+2)
 		h.pathWidth = min(width+2, max(h.pathWidth, runewidth.StringWidth(label)))
 		f.text(5, f.h-7, f.base, runewidth.FillRight(label, h.pathWidth))
-		f.control(2, 19, y, "[ Add current ]", 2)
-		f.control(3, 35, y, "[ Up ]", 2)
-		f.control(4, f.w-13, y, "[ Cancel ]", 2)
-		f.control(5, 3, y+1, "[ New group ]", 6)
-		f.control(6, 17, y+1, "[ New entry ]", 6)
-		f.control(7, 31, y+1, "[ Remove ]", 2)
-		f.control(8, 42, y+1, "[ Move ]", 2)
 	}
-	if d.focus == 0 {
-		v.ShowCursor(f.x+13, f.y+y)
+	x := 3
+	for i, key := range h.buttons() {
+		w := manualWidth(key, i == 0)
+		if key == "&Cancel" {
+			x = f.w - w - 3
+		}
+		cursor := f.drawButton(i+1, x, y, i == 0, key)
+		if i == 0 && d.focus == 0 {
+			v.ShowCursor(f.x+cursor, f.y+y)
+		}
+		x += w + 1
+		if key == "&Cancel" {
+			x = 3
+			y++
+		}
 	}
 	if h.popup != nil {
 		h.popup.draw(v)

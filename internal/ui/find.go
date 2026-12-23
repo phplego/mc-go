@@ -1,9 +1,11 @@
 package ui
 
 import (
-	"github.com/gdamore/tcell/v2"
+	"mc-go/internal/i18n"
 	"mc-go/internal/search"
-	"strings"
+
+	"github.com/gdamore/tcell/v2"
+	"github.com/mattn/go-runewidth"
 )
 
 // FindFile owns the pending form until OK. Results replace the form
@@ -145,17 +147,17 @@ func (d *FindFile) Key(e *tcell.EventKey) string {
 		}
 		return ""
 	}
-	key := strings.ToLower(string(e.Rune()))
-	switch key {
-	case "o":
+	key := e.Rune()
+	switch {
+	case mnemonic("&OK", key):
 		return "Search"
-	case "c":
+	case mnemonic("&Cancel", key):
 		return "Quit"
-	case "t":
+	case mnemonic("&Tree", key):
 		return "Tree"
 	}
 	for _, c := range d.checks() {
-		if d.enabled(c.id) && (key == " " && d.focus == c.id || strings.Contains(strings.ToLower(c.label), "&"+key)) {
+		if d.enabled(c.id) && (key == ' ' && d.focus == c.id || mnemonic(c.label, key)) {
 			d.focus = c.id
 			*c.value = !*c.value
 			break
@@ -176,18 +178,31 @@ func (d *FindFile) draw(v View, validating bool) {
 		focus = findOK
 	}
 	_, h := v.Size()
-	f := (&Dialog{title: "Find File", focus: focus}).centered(v, 68, 19)
+	// find.c measures the translated strings including the mnemonic marker.
+	cw := runewidth.StringWidth(i18n.Translate("Sea&rch for content")) + 4
+	for _, c := range d.checks() {
+		if c.id != findIgnore {
+			cw = max(cw, runewidth.StringWidth(i18n.Translate(c.label))+4)
+		}
+	}
+	f := (&Dialog{title: "Find File", focus: focus}).centered(v, max(68, cw*2+7), 19)
+	right := f.w/2 + 1
+	cw = (f.w - 7) / 2
 	f.y = (h - f.h) / 2
 	f.clicks.targets = d.clicks.targets[:0]
 	defer func() { d.clicks.targets = f.clicks.targets }()
 	f.frame()
-	f.text(3, 2, f.base, "Start at:")
-	f.control(findTree, 57, 3, "[ Tree ]", 2)
+	f.text(3, 2, f.base, i18n.Translate("Start at:"))
+	treeX := f.w - 3 - manualWidth("&Tree", false)
+	f.control(findTree, treeX, 3, "[ Tree ]", 2)
 	f.rule(6)
-	f.text(3, 7, f.base, "File name:")
-	f.text(35, 7, f.base, "Content:")
+	f.text(3, 7, f.base, i18n.Translate("File name:"))
+	f.text(right, 7, f.base, i18n.Translate("Content:"))
 	f.rule(15)
-	f.buttons(findOK, false)
+	ok := manualWidth("&OK", true)
+	x := (f.w - ok - manualWidth("&Cancel", false) - 1) / 2
+	f.drawButton(findOK, x, f.h-3, true, "&OK")
+	f.drawButton(findCancel, x+ok+1, f.h-3, false, "&Cancel")
 	if validating {
 		f.focus = d.invalidFocus
 	}
@@ -205,18 +220,22 @@ func (d *FindFile) draw(v View, validating bool) {
 		}
 		f.drawField(id, x, y, w, style, value)
 	}
-	input(findStart, 3, 3, 53, &d.start, "start")
-	input(findExcluded, 3, 5, 62, &d.ignore, "ignoredirs")
-	input(findName, 3, 8, 30, &d.name, "name")
-	input(findText, 35, 8, 30, &d.content, "mc.shared.search")
+	input(findStart, 3, 3, treeX-4, &d.start, "start")
+	input(findExcluded, 3, 5, f.w-6, &d.ignore, "ignoredirs")
+	input(findName, 3, 8, cw, &d.name, "name")
+	input(findText, right, 8, cw, &d.content, "mc.shared.search")
 	for _, c := range d.checks() {
+		if c.x == 35 {
+			c.x = right
+		}
 		label, hot, _ := menuItem(c.label)
 		if !d.enabled(c.id) {
 			mark := "[ ] "
 			if *c.value {
 				mark = "[x] "
 			}
-			f.text(c.x, c.y, v.Style("core.disabled"), mark+label)
+			name, _ := caption(c.label)
+			f.text(c.x, c.y, v.Style("core.disabled"), mark+name)
 		} else {
 			f.checkbox(c.id, c.x, c.y, 4+hot, label, *c.value)
 		}

@@ -2,6 +2,9 @@ package ui
 
 import (
 	"fmt"
+	"strings"
+
+	"mc-go/internal/i18n"
 
 	"github.com/mattn/go-runewidth"
 )
@@ -28,19 +31,20 @@ func (p *Prompt) drawRecursiveDelete(v View, d *Dialog) {
 	f.x, f.y = (w-f.w)/2, min((h-f.h)/2, h-f.h-2)
 	f.frame()
 	f.text(3, 2, f.base, shortName(p.Message, f.w-6))
-	f.text(3, 3, f.base, fmt.Sprintf("Files processed: %d / %d", p.processed, p.total))
+	f.text(3, 3, f.base, fmt.Sprintf(i18n.Format("Files processed: %zu / %zu"), p.processed, p.total))
 	f.rule(4)
-	f.w = 59
+	message := fmt.Sprintf(i18n.Translate("Directory \"%s\" not empty.\nDelete it recursively?"), shortName(p.Message, 30))
+	lines := strings.Split(message, "\n")
+	f.w = buttonWidth(p.Buttons, false, 2) + 8
+	for _, line := range lines {
+		f.w = max(f.w, runewidth.StringWidth(line)+6)
+	}
 	f.x, f.y = (w-f.w+1)/2, f.y+2
 	f.base = v.Style("error._default_")
 	f.frame()
-	for i, line := range []string{`Directory "` + shortName(p.Message, 30) + `" not empty.`, "Delete it recursively?"} {
+	for i, line := range lines {
 		f.text((f.w-runewidth.StringWidth(line))/2, i+2, f.base, line)
 	}
 	f.rule(4)
-	x := 7
-	for i, label := range p.Buttons {
-		f.control(i, x, 5, "[ "+label+" ]", []int{2, 2, 3, 5, 2}[i])
-		x += len(label) + 6
-	}
+	f.buttonRow(0, 5, false, 2, p.Buttons...)
 }

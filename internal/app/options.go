@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"mc-go/internal/config"
+	"mc-go/internal/i18n"
 	"mc-go/internal/ui"
 	"mc-go/internal/vfs"
 
@@ -245,10 +246,10 @@ func (a *session) ftpLoginError(address string, err error) error {
 		u, _ := url.Parse(address[1:])
 		v := a.view
 		v.ConnectionStatus = "ftpfs: sending user password"
-		p := &ui.Prompt{Title: "Error", Message: "ftpfs: Login incorrect for user " + u.User.Username() + " ", Buttons: []string{"OK"}}
+		p := &ui.Prompt{Title: "Error", Message: strings.Replace(i18n.Translate("ftpfs: Login incorrect for user %s "), "%s", u.User.Username(), 1), Buttons: []string{"OK"}}
 		v.Options = p
 		waitPrompt(v, p, func() { v.BeginFrame(); v.Draw(&a.panels, a.active, nil) })
-		a.view.ConnectionStatus = "ftpfs: Disconnecting from " + u.Hostname()
+		a.view.ConnectionStatus = strings.Replace(i18n.Translate("ftpfs: Disconnecting from %s"), "%s", u.Hostname(), 1)
 		reason = "Input/output error (5)"
 	}
 	return errors.New("Cannot change directory to\n" + address + "\n" + reason)

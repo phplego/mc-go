@@ -5,8 +5,11 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/gdamore/tcell/v2"
 	"mc-go/internal/config"
+	"mc-go/internal/i18n"
+
+	"github.com/gdamore/tcell/v2"
+	"github.com/mattn/go-runewidth"
 )
 
 // Setup edits a private copy until OK. Each row is one Tab stop, including
@@ -22,6 +25,7 @@ type Setup struct {
 	Values        config.Settings
 	title         string
 	w, h, focus   int
+	minWidth      int
 	rows          []setting
 	groups        []groupBox
 	skins         []string
@@ -157,12 +161,12 @@ func NewSetup(menu string, values config.Settings) *Setup {
 	case "Confirmation":
 		s.w, s.h = 46, 12
 		column(3, 2,
-			setting{label: "&Delete", flag: &c.ConfirmDelete},
-			setting{label: "O&verwrite", flag: &c.ConfirmOverwrite},
-			setting{label: "&Execute", flag: &c.ConfirmExecute},
-			setting{label: "E&xit", flag: &c.ConfirmExit},
-			setting{label: "Di&rectory hotlist delete", flag: &c.ConfirmHotlist},
-			setting{label: "&History cleanup", flag: &c.ConfirmHistory},
+			setting{label: "Confirmation|&Delete", flag: &c.ConfirmDelete},
+			setting{label: "Confirmation|O&verwrite", flag: &c.ConfirmOverwrite},
+			setting{label: "Confirmation|&Execute", flag: &c.ConfirmExecute},
+			setting{label: "Confirmation|E&xit", flag: &c.ConfirmExit},
+			setting{label: "Confirmation|Di&rectory hotlist delete", flag: &c.ConfirmHotlist},
+			setting{label: "Confirmation|&History cleanup", flag: &c.ConfirmHistory},
 		)
 	case "Appearance":
 		s.w, s.h = 55, 9
@@ -198,11 +202,77 @@ func NewSetup(menu string, values config.Settings) *Setup {
 			setting{label: "Use passive mode over pro&xy", flag: &c.FTP.PassiveProxy},
 		)
 	}
+	s.minWidth = s.w
+	s.fitColumns()
 	return s
 }
 
+// fitColumns follows quick_dialog's equal groups. Relocate the second
+// column once so drawing and mouse hit testing share the same coordinates.
+func (s *Setup) fitColumns() {
+	if len(s.groups) == 0 {
+		for _, r := range s.rows {
+			if r.width == 0 {
+				name, _ := caption(r.label)
+				s.w = max(s.w, 10+runewidth.StringWidth(name))
+				for _, key := range r.choices {
+					text, _ := caption(key)
+					s.w = max(s.w, 10+runewidth.StringWidth(text))
+				}
+			}
+		}
+		return
+	}
+	old := (s.w - 7) / 2
+	if s.groups[0].w != old {
+		return
+	}
+	col := 0
+	for _, r := range s.rows {
+		if r.width > 0 {
+			continue
+		}
+		for _, key := range append([]string{r.label}, r.choices...) {
+			label, _ := caption(key)
+			col = max(col, runewidth.StringWidth(label)+8)
+		}
+	}
+	for _, g := range s.groups {
+		col = max(col, runewidth.StringWidth(i18n.Translate(g.label))+4)
+	}
+	minimum := s.w
+	if s.title == "Configure options" {
+		minimum = 60
+	}
+	s.w = max(minimum, 2*col+7)
+	col = (s.w - 7) / 2
+	for i := range s.groups {
+		g := &s.groups[i]
+		if g.x > old {
+			g.x += col - old
+		}
+		g.w = col
+	}
+	for i := range s.rows {
+		r := &s.rows[i]
+		if r.x > old {
+			r.x += col - old
+		}
+		if r.width > 0 {
+			r.width = max(1, col-4-runewidth.StringWidth(i18n.Translate(strings.TrimSpace(r.label)))-1)
+		}
+	}
+}
+
 // Fits prevents invisible acceptance while the terminal is too short.
-func (s *Setup) Fits(v View) bool { w, h := v.Size(); return w >= s.w && h >= s.h }
+func (s *Setup) Fits(v View) bool {
+	w, h := v.Size()
+	minimum := s.w
+	if s.minWidth != 0 {
+		minimum = s.minWidth
+	}
+	return w >= minimum && h >= s.h
+}
 
 // Key returns a terminal action or an explanation for an unavailable option.
 func (s *Setup) Key(e *tcell.EventKey) string {
@@ -258,22 +328,21 @@ func (s *Setup) Key(e *tcell.EventKey) string {
 		}
 	case tcell.KeyRune:
 		if e.Rune() != ' ' {
-			key := strings.ToLower(string(e.Rune()))
-			if key == "o" {
+			if mnemonic("&OK", e.Rune()) {
 				return "OK"
 			}
-			if key == "c" {
+			if mnemonic("&Cancel", e.Rune()) {
 				return "Cancel"
 			}
 			found := false
 			for i, r := range s.rows {
-				if strings.Contains(strings.ToLower(r.label), "&"+key) {
+				if mnemonic(r.label, e.Rune()) {
 					s.focus = i
 					found = true
 					break
 				}
 				for j, name := range r.choices {
-					if strings.Contains(strings.ToLower(name), "&"+key) {
+					if mnemonic(name, e.Rune()) {
 						s.focus = i
 						s.rows[i].cursor = j
 						found = true
@@ -372,10 +441,10 @@ func (s *Setup) Draw(v View) {
 		if box.label == "Console output" {
 			disabled := f
 			disabled.base = f.Style("core.disabled")
-			disabled.group(box.x, box.y, box.w, box.h, box.label)
-			disabled.text(box.x+1, box.y, disabled.base, " "+box.label+" ")
+			disabled.group(box.x, box.y, box.w, box.h, i18n.Translate(box.label))
+			disabled.text(box.x+1, box.y, disabled.base, " "+i18n.Translate(box.label)+" ")
 		} else {
-			f.group(box.x, box.y, box.w, box.h, box.label)
+			f.group(box.x, box.y, box.w, box.h, i18n.Translate(box.label))
 		}
 	}
 	for i, r := range s.rows {
@@ -393,18 +462,24 @@ func (s *Setup) Draw(v View) {
 				}
 				id = -1
 			}
-			f.text(r.x, r.y, labelStyle, strings.TrimRight(r.label, " "))
+			label := i18n.Translate(strings.TrimRight(r.label, " "))
+			f.text(r.x, r.y, labelStyle, label)
+			offset := runewidth.StringWidth(label)
+			if label != "" {
+				offset++
+			}
 			v.bind(&s.rows[i].input, r.history)
-			f.drawField(id, r.x+len(r.label), r.y, r.width, style, &s.rows[i].input)
+			f.drawField(id, r.x+offset, r.y, min(r.width, max(1, f.w-3-r.x-offset)), style, &s.rows[i].input)
 			continue
 		}
 		if len(r.choices) > 0 {
 			width := 0
 			for _, name := range r.choices {
-				width = max(width, len(name)+3)
+				text, _ := caption(name)
+				width = max(width, runewidth.StringWidth(text)+4)
 			}
 			for j, name := range r.choices {
-				label, hot, _ := menuItem(name)
+				label, hot := caption(name)
 				mark := "( ) "
 				if r.selected == j {
 					mark = "(*) "
@@ -413,7 +488,10 @@ func (s *Setup) Draw(v View) {
 				if r.cursor == j {
 					id = i
 				}
-				f.control(id, r.x, r.y+j, fmt.Sprintf("%-*s", width, mark+label), hot+4)
+				if hot >= 0 {
+					hot += 4
+				}
+				f.paintControl(id, r.x, r.y+j, runewidth.FillRight(mark+label, width), hot)
 				// Only the cursor row has the group focus color, but every row can be selected.
 				item := &d.clicks.targets[len(d.clicks.targets)-1]
 				item.id, item.cursor, item.choice = i, &s.rows[i].cursor, j
@@ -424,7 +502,6 @@ func (s *Setup) Draw(v View) {
 			s.drawValue(f, i, r)
 			continue
 		}
-		name, hot, _ := menuItem(r.label)
 		checked := r.checked
 		if r.flag != nil {
 			checked = *r.flag
@@ -432,11 +509,7 @@ func (s *Setup) Draw(v View) {
 				checked = !checked
 			}
 		}
-		if hot < 0 {
-			f.control(i, r.x, r.y, "[ ] "+name, -1)
-			continue
-		}
-		f.checkbox(i, r.x, r.y, 4+hot, name, checked)
+		f.checkKey(i, r.x, r.y, r.label, checked)
 	}
 	switch s.title {
 	case "Layout":
@@ -461,11 +534,11 @@ func (s *Setup) Draw(v View) {
 			f.control(len(s.rows)+2, 8, 6, "[<]", 1)
 			f.control(len(s.rows)+3, 14, 6, "[>]", 1)
 		}
-		f.text(5, 9, dim, fmt.Sprintf("Output lines:[+]%02d[-]", s.Values.OutputLines))
+		f.text(5, 9, dim, i18n.Text("Output lines:")+fmt.Sprintf("[+]%02d[-]", s.Values.OutputLines))
 	case "Save As":
-		f.text(3, 2, f.base, "Enter file name:")
+		f.text(3, 2, f.base, i18n.Translate("Enter file name:"))
 		f.rule(4)
-		f.text(3, 5, f.base, "Change line breaks to:")
+		f.text(3, 5, f.base, i18n.Translate("Change line breaks to:"))
 	case "Edit Save Mode":
 		f.rule(6)
 	case "Display bits", "Appearance":
@@ -485,7 +558,7 @@ func (s *Setup) Draw(v View) {
 
 // drawValue places the current encoding or skin beside its selector.
 func (s *Setup) drawValue(f form, i int, r setting) {
-	f.text(r.x, r.y, f.base, r.label)
+	f.text(r.x, r.y, f.base, i18n.Translate(r.label))
 	x := 29
 	label := "[ UTF-8 ]"
 

@@ -5,7 +5,9 @@ import (
 	"os"
 	"os/user"
 	"slices"
+	"strings"
 
+	"mc-go/internal/i18n"
 	"mc-go/internal/ui"
 	"mc-go/internal/vfs"
 
@@ -132,26 +134,23 @@ func (d *document) screenTitle(width int) string {
 	if d.edit != nil {
 		name := d.edit.Path
 		if name == "" {
-			name = "[NoName]"
+			name = i18n.Translate("[NoName]")
 		}
-		return "Edit: " + label(name, d.edit.Modified(), width-10)
+		return i18n.Translate("Edit: ") + label(name, d.edit.Modified(), width-10)
 	}
 	if d.read != nil {
-		return "View: " + label(d.read.Path, d.read.Modified(), width-10)
+		return i18n.Translate("View: ") + label(d.read.Path, d.read.Modified(), width-10)
 	}
 	v := d.diff
 	n := (width - 13) / 2
-	return "Diff: " + label(v.Paths[0], v.Backups[0] != nil, n) + " |  " + label(v.Paths[1], v.Backups[1] != nil, n)
+	return i18n.Translate("Diff: ") + label(v.Paths[0], v.Backups[0] != nil, n) + " |  " + label(v.Paths[1], v.Backups[1] != nil, n)
 }
 
 // confirmScreens replaces the ordinary quit prompt whenever panels hide tools.
 func (a *session) confirmScreens() bool {
 	n := len(a.screens) - 1
-	noun := "screen"
-	if n != 1 {
-		noun += "s"
-	}
-	a.view.Options = &ui.Prompt{Title: "The Midnight Commander", Message: fmt.Sprintf("You have %d opened %s. Quit anyway?", n, noun), Buttons: []string{"Yes", "No"}}
+	format := i18n.Plural("You have %zu opened screen. Quit anyway?", "You have %zu opened screens. Quit anyway?", n)
+	a.view.Options = &ui.Prompt{Title: "The Midnight Commander", Message: fmt.Sprintf(strings.ReplaceAll(format, "%zu", "%d"), n), Buttons: []string{"Yes", "No"}}
 	return false
 }
 

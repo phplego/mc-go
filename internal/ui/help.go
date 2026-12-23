@@ -3,6 +3,8 @@ package ui
 import (
 	"os"
 	"strings"
+	"sync"
+	"time"
 
 	"mc-go/internal/i18n"
 	"mc-go/internal/profile"
@@ -95,17 +97,36 @@ func (v View) HelpTopic(d *Dialog) string {
 // OpenHelp tries the full message locale, its two-letter language code
 // and the untranslated manual, in the same order as load_mc_home_file.
 func OpenHelp(topic string) *Help {
+	return readHelp(topic, localizedFiles("/help/mc.hlp")...)
+}
+
+// Both help and hints are installed beside the skins, outside gettext.
+func localizedFiles(file string) []string {
 	locale := i18n.Locale()
 	var paths []string
-	base := profile.Share + "/help/mc.hlp"
+	base := profile.Share + file
 	if len(locale) > 2 {
 		paths = append(paths, base+"."+locale)
 	}
 	if len(locale) >= 2 {
 		paths = append(paths, base+"."+locale[:2])
 	}
-	paths = append(paths, base)
-	return readHelp(topic, paths...)
+	return append(paths, base)
+}
+
+var hints = sync.OnceValue(func() []string {
+	for _, path := range localizedFiles("/hints/mc.hint") {
+		if data, err := os.ReadFile(path); err == nil && len(data) > 0 {
+			return strings.Split(strings.TrimSpace(string(data)), "\n\n")
+		}
+	}
+	return []string{"Hint: Press F10 to quit."}
+})
+
+// Keep the same tip across redraws within a minute.
+func hint() string {
+	entries := hints()
+	return strings.ReplaceAll(entries[(time.Now().Unix()/60)%int64(len(entries))], "\n", " ")
 }
 
 // readHelp tries installed manuals in search order before using basic hints.

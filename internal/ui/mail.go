@@ -1,6 +1,10 @@
 package ui
 
-import "github.com/gdamore/tcell/v2"
+import (
+	"mc-go/internal/i18n"
+
+	"github.com/gdamore/tcell/v2"
+)
 
 // Mail keeps addresses and subject separate from the document being sent.
 type Mail struct {
@@ -14,14 +18,14 @@ func (m *Mail) Draw(v View) {
 	m.clicks.targets = m.clicks.targets[:0]
 	f := m.centered(v, 50, 13)
 	f.frame()
-	f.text(3, 2, f.base, "mail -s <subject> -c <cc> <to>")
+	f.text(3, 2, f.base, i18n.Translate("mail -s <subject> -c <cc> <to>"))
 	for i, label := range []string{"To", "Subject", "Copies to"} {
 		field := &m.fields[i]
 		if field.list == nil && field.Empty() {
 			field.initial = true
 		}
 		f.bind(field, [3]string{"mail-dlg-input-3", "mail-dlg-input-2", "mail-dlg-input"}[i])
-		f.text(3, 3+i*2, f.base, label)
+		f.text(3, 3+i*2, f.base, i18n.Translate(label))
 		f.inputField(i, 4+i*2, field)
 	}
 	f.rule(9)

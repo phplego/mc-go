@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 
 	"mc-go/internal/config"
+	"mc-go/internal/i18n"
 	"mc-go/internal/operations"
 	"mc-go/internal/panel"
 	"mc-go/internal/profile"
@@ -128,7 +129,7 @@ func (a *session) command(name string) {
 			a.report(err)
 			return
 		}
-		a.ask(name, fmt.Sprintf("Symlink '%s' points to:", file), old, func(target string) error {
+		a.ask(name, fmt.Sprintf(i18n.Translate("Symlink '%s' points to:"), file), old, func(target string) error {
 			if old != target {
 				a.refresh(from.Retarget(path, old, target), false)
 			}

@@ -1,6 +1,9 @@
 package panel
 
 import (
+	"os"
+	"os/exec"
+	"strconv"
 	"strings"
 	"time"
 
@@ -18,9 +21,9 @@ type Dates struct {
 // Translate the strftime directives used by MC catalogs and common numeric
 // profile formats once, before scanning any directory.
 var dateLayout = strings.NewReplacer(
-	"%%", "%", "%Y", "2006", "%y", "06", "%m", "01", "%b", "Jan", "%B", "January",
+	"%%", "%", "%Y", "2006", "%y", "06", "%m", "01", "%b", "\x01", "%B", "\x02",
 	"%d", "02", "%e", "_2", "%-d", "2", "%-e", "2", "%H", "15", "%M", "04", "%S", "05",
-	"%F", "2006-01-02", "%R", "15:04", "%T", "15:04:05", "%a", "Mon", "%A", "Monday",
+	"%F", "2006-01-02", "%R", "15:04", "%T", "15:04:05", "%a", "\x03", "%A", "\x04",
 	"%z", "-0700", "%Z", "MST",
 )
 
@@ -47,10 +50,60 @@ func DateFormats(recent, old string) Dates {
 
 // format handles unpadded 24-hour times, which have no Go layout token.
 func (d Dates) format(t time.Time, layout string) string {
-	if strings.Contains(layout, "%-H") {
-		return strings.ReplaceAll(t.Format(layout), "%-H", strings.TrimPrefix(t.Format("15"), "0"))
+	text := t.Format(layout)
+	if strings.Contains(text, "%-H") {
+		text = strings.ReplaceAll(text, "%-H", strconv.Itoa(t.Hour()))
 	}
-	return t.Format(layout)
+	for i, mark := range []string{"\x01", "\x02", "\x03", "\x04"} {
+		if !strings.Contains(text, mark) {
+			continue
+		}
+		var name string
+		if calendar == nil {
+			name = t.Format([]string{"Jan", "January", "Mon", "Monday"}[i])
+		} else if i < 2 {
+			name = calendar[i][t.Month()-1]
+		} else {
+			name = calendar[i][t.Weekday()]
+		}
+		text = strings.ReplaceAll(text, mark, name)
+	}
+	return text
+}
+
+// Calendar names follow LC_TIME independently of the gettext language.
+// Read the system tables once. Minimal installations may lack locale(1).
+var calendar = calendarNames()
+
+func calendarNames() [][]string {
+	locale := os.Getenv("LC_ALL")
+	if locale == "" {
+		locale = os.Getenv("LC_TIME")
+	}
+	if locale == "" {
+		locale = os.Getenv("LANG")
+	}
+	base, _, _ := strings.Cut(locale, ".")
+	if base == "" || base == "C" || base == "POSIX" || strings.HasPrefix(base, "en_") {
+		return nil
+	}
+	out, err := exec.Command("/usr/bin/locale", "abmon", "mon", "abday", "day").Output()
+	if err != nil {
+		return nil
+	}
+	lines := strings.Split(strings.TrimSuffix(string(out), "\n"), "\n")
+	if len(lines) != 4 {
+		return nil
+	}
+	var result [][]string
+	for i, line := range lines {
+		names := strings.Split(line, ";")
+		if len(names) != []int{12, 12, 7, 7}[i] {
+			return nil
+		}
+		result = append(result, names)
+	}
+	return result
 }
 
 var defaultDates = DateFormats("", "")

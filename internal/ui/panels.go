@@ -4,8 +4,10 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/gdamore/tcell/v2"
+	"mc-go/internal/i18n"
 	"mc-go/internal/panel"
+
+	"github.com/gdamore/tcell/v2"
 )
 
 // panelForm keeps edits local until the user confirms the dialog.
@@ -144,7 +146,7 @@ func (s *Setup) drawListing(f form) {
 	if i == panel.Brief {
 		style = f.base
 	}
-	f.text(37, 3, style, "columns")
+	f.text(37, 3, style, i18n.Translate("columns"))
 	input(3, 6, 42, 4, &d.custom, i == panel.User)
 	f.rule(7)
 	input(3, 9, 42, 5, &d.mini, d.status)

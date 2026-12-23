@@ -6,9 +6,11 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/gdamore/tcell/v2"
+	"mc-go/internal/i18n"
 	"mc-go/internal/search"
 	"mc-go/internal/ui"
+
+	"github.com/gdamore/tcell/v2"
 )
 
 // fileWalk controls one search. Only the event loop writes the dialog.
@@ -45,9 +47,9 @@ func (a *session) startFind() {
 		q.Start = "."
 	}
 	a.lastFind = &q
-	title := fmt.Sprintf("Find File: \"%s\"", f.Name)
+	title := fmt.Sprintf(i18n.Translate("Find File: \"%s\""), f.Name)
 	if f.Content != "" {
-		title += fmt.Sprintf(". Content: \"%s\"", f.Content)
+		title = fmt.Sprintf(i18n.Translate("Find File: \"%s\". Content: \"%s\""), f.Name, f.Content)
 	}
 	d.Results = &ui.FindResults{Title: title}
 	ctx, cancel := context.WithCancel(context.Background())

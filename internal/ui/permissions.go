@@ -5,9 +5,11 @@ import (
 	"path/filepath"
 	"strings"
 
+	"mc-go/internal/i18n"
 	"mc-go/internal/operations"
 
 	"github.com/gdamore/tcell/v2"
+	"github.com/mattn/go-runewidth"
 )
 
 // permissions distinguishes the displayed values from the bits marked for
@@ -52,22 +54,30 @@ func (d *Dialog) permissionHeight() int {
 	return 20
 }
 
+func (d *Dialog) permissionButtons() []string {
+	keys := []string{"Set &all", "&Marked all", "S&et marked", "C&lear marked", "&Set", "&Cancel"}
+	if !d.multiple {
+		return keys[4:]
+	}
+	return keys
+}
+
 // permissionKey handles per-file changes before producing a filesystem request.
 func (d *Dialog) permissionKey(e *tcell.EventKey) bool {
 	p := d.permissions
 	// A button mnemonic submits the same request as Enter on that button.
 	if e.Key() == tcell.KeyRune {
-		buttons := "sc"
-		if d.multiple {
-			buttons = "amelsc"
-		}
-		if pos := strings.IndexRune(buttons, e.Rune()); pos >= 0 {
+		for pos, key := range d.permissionButtons() {
+			if !mnemonic(key, e.Rune()) {
+				continue
+			}
 			// A mnemonic activates the button without moving the visible
 			// focus behind a subsequent permission error.
 			previous := d.focus
 			defer func() { d.focus = previous }()
 			d.focus = 12 + pos
 			e = tcell.NewEventKey(tcell.KeyEnter, 0, 0)
+			break
 		}
 	}
 	switch e.Key() {
@@ -80,8 +90,7 @@ func (d *Dialog) permissionKey(e *tcell.EventKey) bool {
 	case tcell.KeyInsert, tcell.KeyRune:
 		if e.Key() == tcell.KeyRune && e.Rune() != ' ' {
 			for i, label := range permissionLabels {
-				_, hot, _ := menuItem(label)
-				if rune(label[hot+1]) == e.Rune() {
+				if mnemonic(label, e.Rune()) {
 					d.focus = i
 					break
 				}
@@ -157,7 +166,7 @@ func (f form) group(x, y, w, h int, title string) {
 	line := strings.Repeat(g("horiz", "─"), w-2)
 	f.text(x, y, f.base, g("lefttop", "┌")+line+g("righttop", "┐"))
 	if title != "" {
-		f.text(x+1, y, f.role("title"), " "+title+" ")
+		f.text(x+1, y, f.role("title"), " "+shortName(strings.TrimSpace(title), w-4)+" ")
 	}
 	for j := 1; j < h-1; j++ {
 		f.text(x, y+j, f.base, g("vert", "│"))
@@ -180,12 +189,24 @@ func (d *Dialog) centered(v View, w, h int) form {
 // low twelve permission bits can be changed.
 func (d *Dialog) drawPermissions(v View) {
 	p := d.permissions
-	f := d.centered(v, 64, d.permissionHeight())
+	perm := 0
+	for _, key := range permissionLabels {
+		perm = max(perm, runewidth.StringWidth(i18n.Translate(key))+7)
+	}
+	labels := []string{"Name:", "Permissions (octal):", "Owner name:", "Group name:"}
+	name := filepath.Base(p.paths[0])
+	file := runewidth.StringWidth(name) + 3
+	for _, key := range labels {
+		file = max(file, runewidth.StringWidth(i18n.Translate(key))+4)
+	}
+	cols, _ := v.Size()
+	file = max(5, min(file, cols-perm-7))
+	f := d.centered(v, perm+file+7, d.permissionHeight())
 	_, rows := v.Size()
 	f.y = (rows - f.h) / 2
 	f.frame()
-	f.group(3, 2, 33, 14, "Permission")
-	f.group(37, 2, 24, 14, "File")
+	f.group(3, 2, perm, 14, i18n.Translate("Permission"))
+	f.group(perm+4, 2, file, 14, i18n.Translate("File"))
 	for i, label := range permissionLabels {
 		name, hot, _ := menuItem(label)
 		bit := uint32(04000) >> i
@@ -194,17 +215,24 @@ func (d *Dialog) drawPermissions(v View) {
 			f.text(4, 3+i, f.base, "*")
 		}
 	}
-	for i, s := range []string{"Name:", filepath.Base(p.paths[0]), "Permissions (octal):", fmt.Sprintf("%o", p.Mode), "Owner name:", p.Owner, "Group name:", p.Group} {
-		f.text(39, i+3, f.base, shortName(s, 20))
+	for i, value := range []string{name, fmt.Sprintf("%o", p.Mode), p.Owner, p.Group} {
+		f.text(perm+6, 3+2*i, f.base, shortName(i18n.Translate(labels[i]), file-3))
+		f.text(perm+6, 4+2*i, f.base, shortName(value, file-3))
 	}
 	f.rule(16)
-	if len(p.paths) > 1 {
-		f.control(12, 21, 17, "[ Set all ]", 6)
-		f.control(13, 33, 17, "[ Marked all ]", 2)
-		f.control(14, 18, 18, "[ Set marked ]", 3)
-		f.control(15, 33, 18, "[ Clear marked ]", 3)
+	if d.multiple {
 		f.rule(19)
 	}
-	f.control(d.controls-2, 23, f.h-3, "[< Set >]", 3)
-	f.control(d.controls-1, 33, f.h-3, "[ Cancel ]", 2)
+	for i, key := range d.permissionButtons() {
+		def := key == "&Set"
+		x := f.w/2 + 1
+		if i%2 == 0 {
+			x = f.w/2 - manualWidth(key, def)
+		}
+		y := 17 + i/2
+		if d.multiple && i >= 4 {
+			y++
+		}
+		f.drawButton(12+i, x, y, def, key)
+	}
 }

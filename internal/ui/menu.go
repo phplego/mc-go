@@ -254,7 +254,8 @@ func (m *MenuBar) Draw(v View) {
 	put(v, 0, 0, normal, strings.Repeat(" ", w))
 	positions := m.positions(w)
 	for i, item := range m.headings() {
-		m.label(v, positions[i]-1, 0, runewidth.StringWidth(i18n.Text(item))+1, 0, item, i == m.Column)
+		name, _, _ := menuLabel(item)
+		m.label(v, positions[i]-1, 0, runewidth.StringWidth(name)+2, 0, item, i == m.Column)
 	}
 	if !m.Open {
 		return

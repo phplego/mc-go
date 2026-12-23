@@ -3,9 +3,14 @@ package ui
 import (
 	"strings"
 
+	"mc-go/internal/i18n"
+
 	"github.com/gdamore/tcell/v2"
 	"github.com/mattn/go-runewidth"
 )
+
+var transferKeys = []string{"Follow &links", "Preserve &attributes", "Di&ve into subdir if exists", "&Stable symlinks", "&Using shell patterns"}
+var selectionKeys = []string{"&Files only", "&Using shell patterns", "&Case sensitive"}
 
 // A form translates dialog-local coordinates and color roles to the screen.
 type form struct {
@@ -55,35 +60,51 @@ func (d *Dialog) draw(v View) {
 		return
 	}
 	f := form{View: v, Dialog: d, w: cols / 2, h: 8, base: v.Style("dialog._default_")}
-	lines := strings.Split(d.message, "\n")
+	message := d.message
+	if d.title != "Copy" && d.title != "Move" && d.title != "Delete" && d.title != "Add to hotlist" {
+		message = i18n.Translate(message)
+		if d.title == "Create a new Directory" {
+			message = strings.TrimSpace(message)
+		}
+	}
+	lines := strings.Split(message, "\n")
 	switch d.title {
 	case "Add to hotlist":
 		// MC grows the half-screen input dialog to fit the path label.
 		// Leave three columns on either side and ten outside the dialog.
-		const label = `Label for "":`
-		lines[0] = `Label for "` + shortName(d.message, max(1, cols-16-len(label))) + `":`
+		format := i18n.Translate(`Label for "%s":`)
+		label := strings.Replace(format, "%s", "", 1)
+		lines[0] = strings.Replace(format, "%s", shortName(d.message, max(1, cols-16-runewidth.StringWidth(label))), 1)
 		f.w = max(f.w, runewidth.StringWidth(lines[0])+6)
 	case "New hotlist group":
 		f.w = 64
 	case "Symbolic link", "New hotlist entry":
 		f.w, f.h = 64, 11
 	case "Select", "Unselect", "Filter":
-		f.w, f.h = 55, 7
+		f.w, f.h = quickWidth(50, selectionKeys...), 7
 	case "Copy", "Move":
 		f.h = 14
 		f.w = max(68, runewidth.StringWidth(d.message)+8)
 		if d.multiple {
 			f.w = max(68, cols*2/3)
 		}
+		f.w = quickWidth(f.w, transferKeys...)
+	case "Create a new Directory":
+		f.w = max(f.w, runewidth.StringWidth(message)+6, buttonWidth([]string{"OK", "Cancel"}, true, 1)+6)
 	case "Delete", "Error":
 		f.base = v.Style("error._default_")
 		f.h = len(lines) + 6
-		f.w = 23
+		f.w = buttonWidth([]string{"Yes", "No"}, false, 2) + 8
+		if d.title == "Error" {
+			f.w = buttonWidth([]string{"OK"}, false, 2) + 8
+		}
 		for _, line := range lines {
 			f.w = max(f.w, runewidth.StringWidth(line)+6)
 		}
 	}
-	f.w = min(f.w, cols-2)
+	if d.controls != 10 {
+		f.w = min(f.w, cols-2)
+	}
 	f.x = (cols - f.w) / 2
 	f.y = (rows - f.h) / 2
 	if f.y > 2 {
@@ -108,29 +129,31 @@ func (d *Dialog) draw(v View) {
 	f.frame()
 	switch d.title {
 	case "New hotlist group", "New hotlist entry":
-		f.text(3, 2, f.base, d.message)
+		f.text(3, 2, f.base, message)
 		f.field(0, 3, &d.input)
 		if d.title == "New hotlist entry" {
-			f.text(3, 5, f.base, "Directory path:")
+			f.text(3, 5, f.base, i18n.Translate("Directory path:"))
 			f.field(1, 6, &d.mask)
 		}
 		f.rule(f.h - 4)
 		first := d.controls - 3
-		f.control(first, 16, f.h-3, "[ Append ]", 2)
-		f.control(first+1, 27, f.h-3, "[ Insert ]", 2)
-		f.control(first+2, 38, f.h-3, "[ Cancel ]", 2)
+		f.buttonRow(first, f.h-3, false, 1, "Append", "Insert", "Cancel")
 	case "Symbolic link":
-		f.text(3, 2, f.base, "Existing filename (filename symlink will point to):")
+		f.text(3, 2, f.base, i18n.Translate("Existing filename (filename symlink will point to):"))
 		f.field(0, 3, &d.input)
-		f.text(3, 5, f.base, "Symbolic link filename:")
+		f.text(3, 5, f.base, i18n.Translate("Symbolic link filename:"))
 		f.field(1, 6, &d.mask)
 		f.rule(7)
 		f.buttons(2, false)
 	case "Select", "Unselect", "Filter":
 		f.field(0, 2, &d.input)
-		f.checkbox(1, 3, 3, 4, "Files only", d.checked[0])
-		f.checkbox(2, 3, 4, 4, "Using shell patterns", d.checked[1])
-		f.checkbox(3, 28, 3, 4, "Case sensitive", d.checked[2])
+		for i, key := range selectionKeys {
+			x, y := 3, 3+i
+			if i == 2 {
+				x, y = (f.w+1)/2, 3
+			}
+			f.checkKey(i+1, x, y, key, d.checked[i])
+		}
 	case "Copy", "Move":
 		f.transfer()
 	case "Delete", "Error":
@@ -146,10 +169,9 @@ func (d *Dialog) draw(v View) {
 		}
 		f.rule(f.h - 4)
 		if d.title == "Delete" {
-			f.control(0, (f.w-15)/2, f.h-3, "[ Yes ]", 2)
-			f.control(1, (f.w-15)/2+9, f.h-3, "[ No ]", 2)
+			f.buttonRow(0, f.h-3, false, 2, "Yes", "No")
 		} else {
-			f.control(0, (f.w-6)/2, f.h-3, "[ OK ]", 2)
+			f.buttonRow(0, f.h-3, false, 2, "OK")
 		}
 	default:
 		f.text(3, 2, f.base, lines[0])
@@ -187,6 +209,10 @@ func (v View) shadow(x, y, w, h int) {
 		for col := x + 2; col < x+w+2; col++ {
 			ch, comb, _, width := v.GetContent(col, row)
 			v.SetContent(col, row, ch, comb, v.Style("core.shadow"))
+			// Preserve the shadow color if a menu covers the leading cell later.
+			if width == 2 {
+				v.SetContent(col+1, row, ' ', nil, v.Style("core.shadow"))
+			}
 			if width == 2 {
 				col++
 			}
@@ -207,6 +233,11 @@ func (f form) border(inset int) {
 		if _, _, style, width := f.GetContent(f.x-1, f.y+y); width == 2 {
 			f.SetContent(f.x-1, f.y+y, ' ', nil, style)
 		}
+		// A glyph crossing the right edge leaves a blank continuation
+		// cell with the original background, not the terminal default.
+		if _, _, style, width := f.GetContent(f.x+f.w-1, f.y+y); width == 2 {
+			f.SetContent(f.x+f.w, f.y+y, ' ', nil, style)
+		}
 		f.text(0, y, f.base, strings.Repeat(" ", f.w))
 		if y > inset && y < f.h-inset-1 {
 			f.text(inset, y, f.base, g("dvert", "│"))
@@ -216,7 +247,7 @@ func (f form) border(inset int) {
 	line := strings.Repeat(g("dhoriz", "─"), f.w-2*inset-2)
 	f.text(inset, inset, f.base, g("dlefttop", "┌")+line+g("drighttop", "┐"))
 	f.text(inset, f.h-inset-1, f.base, g("dleftbottom", "└")+line+g("drightbottom", "┘"))
-	title := " " + shortName(f.title, f.w-2*inset-4) + " "
+	title := " " + shortName(strings.TrimSpace(dialogTitle(f.title)), f.w-2*inset-4) + " "
 	f.text((f.w-runewidth.StringWidth(title))/2, inset, f.role("title"), title)
 }
 
@@ -321,6 +352,34 @@ func (value Field) draw(v View, x, y, width int, style tcell.Style, focused bool
 
 // control draws a button or checkbox, including its mnemonic and cursor.
 func (f form) control(id, x, y int, label string, hot int) {
+	if len(label) > 4 && (label[2] == ']' || label[0] == '(') {
+		name := strings.TrimRight(label[4:], " ")
+		text, offset := caption(markedKey(name, hot-4))
+		if offset >= 0 {
+			offset += 4
+		}
+		width := runewidth.StringWidth(label)
+		label = label[:4] + text
+		if width > 4+runewidth.StringWidth(name) && runewidth.StringWidth(label) < width {
+			label = runewidth.FillRight(label, width)
+		}
+		hot = offset
+	} else if strings.HasPrefix(label, "[ ") || strings.HasPrefix(label, "[< ") {
+		start := 2
+		if label[1] == '<' {
+			start = 3
+		}
+		name, offset := caption(markedKey(label[start:len(label)-start], hot-start))
+		label = label[:start] + name + label[len(label)-start:]
+		hot = offset
+		if hot >= 0 {
+			hot += start
+		}
+	}
+	f.paintControl(id, x, y, label, hot)
+}
+
+func (f form) paintControl(id, x, y int, label string, hot int) {
 	key := tcell.KeyEnter
 	if label[2] == ']' || label[0] == '(' {
 		key = tcell.KeyRune
@@ -329,7 +388,10 @@ func (f form) control(id, x, y int, label string, hot int) {
 	style, accent := f.base, f.role("hotnormal")
 	if f.focus == id {
 		style, accent = f.role("focus"), f.role("hotfocus")
-		cursor := hot
+		cursor := 1
+		if hot >= 0 {
+			cursor = runewidth.StringWidth(label[:hot])
+		}
 		if label[1] == 'x' || label[2] == ']' || label[0] == '(' {
 			cursor = 1
 		}
@@ -337,25 +399,20 @@ func (f form) control(id, x, y int, label string, hot int) {
 	}
 	f.text(x, y, style, label)
 	if hot >= 0 {
-		f.text(x+hot, y, accent, label[hot:hot+1])
+		// Keep combining marks attached when recoloring the mnemonic.
+		col := f.x + x + runewidth.StringWidth(label[:hot])
+		ch, comb, _, _ := f.GetContent(col, f.y+y)
+		f.SetContent(col, f.y+y, ch, comb, accent)
 	}
 }
 
 // buttons centers the action row, with Background only for copy and move.
 func (f form) buttons(first int, background bool) {
-	width := 19
 	if background {
-		width += 15
+		f.buttonRow(first, f.h-3, true, 1, "OK", "Background", "Cancel")
+	} else {
+		f.buttonRow(first, f.h-3, true, 1, "OK", "Cancel")
 	}
-	x, y := (f.w-width)/2, f.h-3
-	f.control(first, x, y, "[< OK >]", 3)
-	x += 9
-	if background {
-		f.control(first+1, x, y, "[ Background ]", 2)
-		x += 15
-		first++
-	}
-	f.control(first+1, x, y, "[ Cancel ]", 2)
 }
 
 // transfer lays out the source mask, destination and the two option columns.
@@ -366,31 +423,39 @@ func (f form) transfer() {
 	f.bind(&f.input, "input2")
 	f.mask.scroll(f.w-6, f.mask.hasHistory())
 	f.inputField(8, 3, &f.mask)
-	f.text(3, 5, f.base, "to:")
+	f.text(3, 5, f.base, i18n.Text("to:"))
 	f.input.scroll(f.w-6, f.input.hasHistory())
 	f.inputField(0, 6, &f.input)
 	f.rule(7)
 	f.rule(10)
-	for i, c := range []struct {
-		id, x, y, hot int
-		label         string
-	}{
-		{1, 3, 8, 11, "Follow links"}, {2, 3, 9, 13, "Preserve attributes"},
-		{3, f.w / 2, 8, 6, "Dive into subdir if exists"}, {4, f.w / 2, 9, 4, "Stable symlinks"},
-		{9, f.w / 2, 4, 4, "Using shell patterns"},
-	} {
-		f.checkbox(c.id, c.x, c.y, c.hot, c.label, f.checked[i])
+	for i, key := range transferKeys {
+		id, x, y := i+1, 3, 8+i%2
+		if i >= 2 {
+			x = (f.w + 1) / 2
+		}
+		if i == 4 {
+			id, y = 9, 4
+		}
+		f.checkKey(id, x, y, key, f.checked[i])
 	}
 	f.buttons(5, true)
 }
 
 // checkbox uses the same focus and mnemonic colors as a button.
 func (f form) checkbox(id, x, y, hot int, label string, on bool) {
+	f.checkKey(id, x, y, markedKey(label, hot-4), on)
+}
+
+func (f form) checkKey(id, x, y int, key string, on bool) {
+	label, hot := caption(key)
+	if hot >= 0 {
+		hot += 4
+	}
 	mark := "[ ] "
 	if on {
 		mark = "[x] "
 	}
-	f.control(id, x, y, mark+label, hot)
+	f.paintControl(id, x, y, mark+label, hot)
 }
 
 // scrollbar reserves the endpoints for arrows and scales the selected row

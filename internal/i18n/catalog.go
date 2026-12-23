@@ -52,7 +52,8 @@ func loadMessages() map[string]string {
 		for _, code := range []string{lang, base} {
 			root := profile.Prefix + "/share/locale"
 			if data, err := os.ReadFile(filepath.Join(root, code, "LC_MESSAGES", "mc.mo")); err == nil {
-				if m := catalog(data); len(m) > 0 {
+				// Some regional catalogs contain only a metadata header.
+				if m := catalog(data); len(m) > 1 || len(m) == 1 && m[""] == "" {
 					return m
 				}
 			}
@@ -66,7 +67,7 @@ func loadMessages() map[string]string {
 
 // catalog reads the two parallel string tables in a GNU MO file. Each entry
 // stores a byte length and an absolute offset. Check both tables before indexing
-// and ignore plural entries, which require a separate language-specific rule.
+// and keep the header and NUL-separated plural entries for Plural.
 func catalog(data []byte) map[string]string {
 	if len(data) < 28 {
 		return nil
@@ -96,8 +97,10 @@ func catalog(data []byte) map[string]string {
 	m := map[string]string{}
 	for i := 0; i < n; i++ {
 		key, value := read(ids+8*i), read(values+8*i)
-		if key != "" && value != "" && !strings.ContainsRune(key, 0) && utf8.ValidString(value) {
-			m[key] = value
+		if value != "" && utf8.ValidString(key) && utf8.ValidString(value) {
+			// S-Lang displays a zero-width non-joiner as a single dot.
+			// Normalize only catalog text, never filenames or input fields.
+			m[key] = strings.ReplaceAll(value, "\u200c", ".")
 		}
 	}
 	return m
@@ -105,11 +108,24 @@ func catalog(data []byte) map[string]string {
 
 // Text removes the context prefix from both translated and fallback labels.
 func Text(key string) string {
-	if translated := messages[key]; translated != "" {
-		key = translated
-	}
+	key = Translate(key)
 	if _, label, ok := strings.Cut(key, "|"); ok {
 		return label
 	}
 	return key
+}
+
+// Translate looks up a literal message without treating a pipe in a path,
+// command or error as a gettext context separator.
+func Translate(key string) string {
+	if key != "" && messages[key] != "" {
+		return messages[key]
+	}
+	return key
+}
+
+// Format converts the C integer sizes in MC's translated printf templates
+// before Go formats the values. Arguments themselves are never translated.
+func Format(key string) string {
+	return strings.ReplaceAll(strings.ReplaceAll(Translate(key), "%zu", "%d"), "%lu", "%d")
 }

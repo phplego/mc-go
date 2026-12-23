@@ -5,10 +5,10 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
-	"unicode"
 	"unicode/utf8"
 
 	"mc-go/internal/editor"
+	"mc-go/internal/i18n"
 	"mc-go/internal/panel"
 	"mc-go/internal/vfs"
 	"mc-go/internal/viewer"
@@ -442,7 +442,10 @@ func (p *Prompt) Key(e *tcell.EventKey) string {
 			p.Focus = 4
 			return "Abort"
 		case tcell.KeyRune:
-			if i := strings.IndexRune("ynlea", e.Rune()); i >= 0 {
+			for i, key := range p.Buttons {
+				if !mnemonic(buttonKey(key), e.Rune()) {
+					continue
+				}
 				p.Focus = i
 				return p.Buttons[i]
 			}
@@ -450,12 +453,19 @@ func (p *Prompt) Key(e *tcell.EventKey) string {
 	}
 	// Only explicit shortcuts may confirm a question without Enter.
 	if p.Hotkeys != "" && e.Key() == tcell.KeyRune {
-		if i := strings.IndexRune(p.Hotkeys, unicode.ToLower(e.Rune())); i >= 0 && i < len(p.Buttons) {
+		for i, button := range p.Buttons {
+			if i >= len(p.Hotkeys) {
+				break
+			}
+			key := markedKey(button, strings.IndexByte(strings.ToLower(button), p.Hotkeys[i]))
+			if !mnemonic(key, e.Rune()) {
+				continue
+			}
 			p.Focus = i
 			return p.Buttons[i]
 		}
 	}
-	if p.Title == "About" && (e.Rune() == 'o' || e.Rune() == 'O' || e.Rune() == ' ') {
+	if p.Title == "About" && (mnemonic("&OK", e.Rune()) || e.Rune() == ' ') {
 		return "OK"
 	}
 	count := len(p.Buttons)
@@ -482,7 +492,10 @@ func (p *Prompt) Key(e *tcell.EventKey) string {
 		p.Focus = (p.Focus + count - 1) % count
 	default:
 		if p.Title == "Confirm replace" && e.Key() == tcell.KeyRune {
-			if i := strings.IndexRune("rlsc", e.Rune()); i >= 0 {
+			for i, btn := range p.Buttons {
+				if !mnemonic(buttonKey(btn), e.Rune()) {
+					continue
+				}
 				return p.Buttons[i]
 			}
 		}
@@ -509,7 +522,13 @@ func (p *Prompt) Draw(v View) {
 	d.clicks.targets = p.clicks.targets[:0]
 	defer func() { p.clicks.targets = d.clicks.targets }()
 	f := form{View: v, Dialog: d, base: v.Style("dialog._default_")}
-	lines := strings.Split(p.Message, "\n")
+	message := i18n.Translate(p.Message)
+	if p.Message == "search string not found" {
+		if text := i18n.Translate("Search string not found"); text != "Search string not found" {
+			message = text
+		}
+	}
+	lines := strings.Split(message, "\n")
 	if p.recursiveDelete() {
 		p.drawRecursiveDelete(v, d)
 		return
@@ -517,15 +536,17 @@ func (p *Prompt) Draw(v View) {
 	if p.Title == "Save macro" || p.Title == "Delete macro" {
 		// The raw key field takes two cells. Cancel has no mnemonic:
 		// every printable character is a possible binding.
-		f.w, f.h = runewidth.StringWidth(p.Message)+9, 7
+		f.w, f.h = max(runewidth.StringWidth(message)+9, runewidth.StringWidth(i18n.Translate("Cancel"))+10), 7
 		f.x, f.y = (w-f.w)/2, (h-f.h)/2-2
 		f.frame()
-		f.text(3, 2, f.base, p.Message)
+		f.text(3, 2, f.base, message)
 		f.text(f.w-5, 2, f.Style("core.inputunchanged"), "  ")
 		f.rule(3)
-		x := (f.w - 10) / 2
-		f.text(x, 4, f.role("focus"), "[ Cancel ]")
-		f.clicks.targets = append(f.clicks.targets, target{left: f.x + x, right: f.x + x + 10, row: f.y + 4, id: 0, key: tcell.KeyEsc})
+		cancel := "[ " + i18n.Translate("Cancel") + " ]"
+		width := runewidth.StringWidth(cancel)
+		x := (f.w - width) / 2
+		f.text(x, 4, f.role("focus"), cancel)
+		f.clicks.targets = append(f.clicks.targets, target{left: f.x + x, right: f.x + x + width, row: f.y + 4, id: 0, key: tcell.KeyEsc})
 		v.ShowCursor(f.x+x+1, f.y+4)
 		return
 	}
@@ -543,7 +564,8 @@ func (p *Prompt) Draw(v View) {
 		return
 	}
 	if p.Title == "Confirm replace" {
-		f.w, f.h = 47, 9
+		labels := []string{"Replace", "All", "Skip", "Cancel"}
+		f.w, f.h = buttonWidth(labels, true, 1)+6, 9
 		for _, line := range lines {
 			f.w = min(w-1, max(f.w, runewidth.StringWidth(line)+6))
 		}
@@ -553,23 +575,19 @@ func (p *Prompt) Draw(v View) {
 			f.text(3, 2+i, f.base, shortName(line, f.w-6))
 		}
 		f.rule(5)
-		x := (f.w - 41) / 2
-		for i, label := range []string{"[< Replace >]", "[ All ]", "[ Skip ]", "[ Cancel ]"} {
-			f.control(i, x, 6, label, []int{3, 3, 2, 2}[i])
-			x += len(label) + 1
-		}
+		f.buttonRow(0, 6, true, 1, labels...)
 		return
 	}
 	if len(p.Buttons) == 0 {
 		f.w = min(w, 58)
 		if p.Secret || p.Title == "Parameter" || p.Title == "Add to external panelize" || p.Title == "Repeat last commands" || p.Title == "FTP to machine" || p.Title == "SFTP to machine" || p.Title == "Shell link to machine" || p.Title == "Goto line" || p.Title == "Goto line (right)" || p.Title == "Copy" || p.Title == "Move" || p.Title == "Edit symlink" || p.Title == "View file" || p.Title == "Edit file" || p.Title == "Load" || p.Title == "Insert file" || p.Title == "Save block" || p.Title == "Run sort" || p.Title == "Paste output of external command" {
-			f.w = min(w, max(w/2, runewidth.StringWidth(p.Message)+6))
+			f.w = min(w, max(w/2, runewidth.StringWidth(message)+6))
 		}
 		f.h = 8 + len(p.Options)
 		f.x = (w - f.w) / 2
 		f.y = max(0, (h-f.h)/2-2)
 		f.frame()
-		f.text(3, 2, f.base, shortName(p.Message, f.w-6))
+		f.text(3, 2, f.base, shortName(message, f.w-6))
 		if p.Secret {
 			// Keep mouse targets attached to the editable field. Only the
 			// mask reaches the renderer, and no history is bound.
@@ -592,7 +610,7 @@ func (p *Prompt) Draw(v View) {
 		return
 	}
 	f.h = len(lines) + 6
-	f.w = max(32, len(strings.Join(p.Buttons, "  "))+4*len(p.Buttons)+8)
+	f.w = buttonWidth(p.Buttons, false, 2) + 8
 	// Directory navigation uses MC's compact confirmation box.
 	if p.Title == "Confirmation" {
 		f.w = 0
@@ -613,7 +631,7 @@ func (p *Prompt) Draw(v View) {
 			f.base = v.Style("error._default_")
 		}
 		if len(lines) == 1 && len(p.Buttons) == 1 {
-			f.w = min(w, runewidth.StringWidth(p.Message)+6)
+			f.w = min(w, max(runewidth.StringWidth(message)+6, buttonWidth(p.Buttons, false, 2)+8))
 		}
 		f.x = (w - f.w + 1) / 2
 	}
@@ -628,7 +646,7 @@ func (p *Prompt) Draw(v View) {
 			// MC places a nested query two rows below the parent window.
 			f.y = treeTop + 2
 		}
-		f.w = max(23, runewidth.StringWidth(p.Message)+6)
+		f.w = max(buttonWidth(p.Buttons, false, 2)+8, runewidth.StringWidth(message)+6)
 		f.w = min(f.w, w)
 		f.x = (w - f.w + 1) / 2
 	}
@@ -638,17 +656,7 @@ func (p *Prompt) Draw(v View) {
 		f.text((f.w-runewidth.StringWidth(line))/2, i+2, f.base, line)
 	}
 	f.rule(f.h - 4)
-	x := (f.w - len(strings.Join(p.Buttons, "  ")) - 4*len(p.Buttons)) / 2
-	for i, label := range p.Buttons {
-		hot := 2
-		if label == "Ignore all" {
-			hot = 9
-		} else if label == "Continue" {
-			hot = 3
-		}
-		f.control(i, x, f.h-3, "[ "+label+" ]", hot)
-		x += len(label) + 6
-	}
+	f.buttonRow(0, f.h-3, false, 2, p.Buttons...)
 }
 
 // editorPosition keeps the cursor in view, including the optional line gutter.
@@ -678,7 +686,7 @@ func (v View) MenuCursor(b *editor.Buffer) {
 func (v View) LiteralPrompt() {
 	f := (&Dialog{title: "Insert literal"}).centered(v, 23, 5)
 	f.frame()
-	f.text(3, 2, f.base, "Press any key:")
+	f.text(3, 2, f.base, i18n.Translate("Press any key:"))
 	f.text(18, 2, v.Style("core.inputunchanged"), "  ")
 	v.ShowCursor(f.x+18, f.y+2)
 }

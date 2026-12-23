@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"mc-go/internal/app"
+	"mc-go/internal/i18n"
 	"mc-go/internal/profile"
 	"mc-go/internal/vfs"
 )
@@ -44,15 +45,15 @@ func parse(f *flag.FlagSet, argv []string) (options, error) {
 	o := options{mode: launchMode(argv[0])}
 	for _, name := range []string{"u", "nosubshell", "U", "subshell"} {
 		disable := name == "u" || name == "nosubshell"
-		help := "enable the persistent subshell"
+		help := i18n.Translate("Enables subshell support (default)")
 		if disable {
-			help = "disable the persistent subshell"
+			help = i18n.Translate("Disables subshell support")
 		}
 		f.BoolFunc(name, help, func(string) error { o.NoShell = disable; return nil })
 	}
 	f.BoolVar(&o.configure, "configure-options", false, "print Go build options")
 	f.BoolVar(&o.NoHints, "no-hints", false, "hide the hint line")
-	f.BoolVar(&o.Keys.Disabled, "nokeymap", false, "use built-in key bindings")
+	f.BoolVar(&o.Keys.Disabled, "nokeymap", false, i18n.Translate("Don't load definitions of key bindings from file, use defaults"))
 	for _, long := range []bool{false, true} {
 		// Register short and long names against the same value.
 		name := func(short, full string) string {
@@ -61,26 +62,26 @@ func parse(f *flag.FlagSet, argv []string) (options, error) {
 			}
 			return short
 		}
-		f.BoolVar(&o.NoColor, name("b", "nocolor"), false, "use a black and white palette")
-		f.BoolVar(&o.ForceColor, name("c", "color"), false, "force color mode")
-		f.StringVar(&o.Colors, name("C", "colors"), "", "override MC colors (role=foreground,background,attributes)")
-		f.BoolVar(&o.StickChars, name("a", "stickchars"), false, "draw frames with ASCII characters")
-		f.BoolVar(&o.Slow, name("s", "slow"), false, "use slow terminal mode")
-		f.BoolVar(&o.OldMouse, name("g", "oldmouse"), false, "use button tracking without drag events")
-		f.BoolVar(&o.Xterm, name("x", "xterm"), false, "force xterm capabilities")
-		f.BoolVar(&o.ResetSoft, name("k", "resetsoft"), false, "reset HP terminal function keys")
+		f.BoolVar(&o.NoColor, name("b", "nocolor"), false, i18n.Translate("Requests to run in black and white"))
+		f.BoolVar(&o.ForceColor, name("c", "color"), false, i18n.Translate("Request to run in color mode"))
+		f.StringVar(&o.Colors, name("C", "colors"), "", i18n.Translate("Specifies a color configuration"))
+		f.BoolVar(&o.StickChars, name("a", "stickchars"), false, i18n.Translate("Use stickchars to draw"))
+		f.BoolVar(&o.Slow, name("s", "slow"), false, i18n.Translate("To run on slow terminals"))
+		f.BoolVar(&o.OldMouse, name("g", "oldmouse"), false, i18n.Translate("Tries to use an old highlight mouse tracking"))
+		f.BoolVar(&o.Xterm, name("x", "xterm"), false, i18n.Translate("Forces xterm features"))
+		f.BoolVar(&o.ResetSoft, name("k", "resetsoft"), false, i18n.Translate("Resets soft keys on HP terminals"))
 		f.Bool(name("X", "no-x11"), false, "disable X11 (always disabled)")
 		f.Bool(name("t", "termcap"), false, "accepted for compatibility (uses terminfo)")
-		f.BoolVar(&o.NoMouse, name("d", "nomouse"), false, "disable mouse support")
-		f.BoolVar(&o.version, name("V", "version"), false, "display version")
-		f.BoolVar(&o.dirs, name("f", "datadir"), false, "print system configuration and data directories")
-		f.BoolVar(&o.details, name("F", "datadir-info"), false, "print system and user directories")
-		f.StringVar(&o.Skin, name("S", "skin"), "", "MC skin name or path")
-		f.StringVar(&o.Keys.Name, name("K", "keymap"), "", "keymap name or path")
-		f.StringVar(&o.FTPLog, name("l", "ftplog"), "", "log FTP commands and replies to a file")
-		f.StringVar(&o.PrintWD, name("P", "printwd"), "", "write the final panel directory to a file")
-		f.BoolFunc(name("e", "edit"), "edit a file", func(string) error { o.mode = app.Edit; return nil })
-		f.BoolFunc(name("v", "view"), "view a file", func(string) error { o.mode = app.View; return nil })
+		f.BoolVar(&o.NoMouse, name("d", "nomouse"), false, i18n.Translate("Disable mouse support in text version"))
+		f.BoolVar(&o.version, name("V", "version"), false, i18n.Translate("Displays the current version"))
+		f.BoolVar(&o.dirs, name("f", "datadir"), false, i18n.Translate("Print data directory"))
+		f.BoolVar(&o.details, name("F", "datadir-info"), false, i18n.Translate("Print extended info about used data directories"))
+		f.StringVar(&o.Skin, name("S", "skin"), "", i18n.Translate("Show mc with specified skin"))
+		f.StringVar(&o.Keys.Name, name("K", "keymap"), "", i18n.Translate("Load definitions of key bindings from specified file"))
+		f.StringVar(&o.FTPLog, name("l", "ftplog"), "", i18n.Translate("Log ftp dialog to specified file"))
+		f.StringVar(&o.PrintWD, name("P", "printwd"), "", i18n.Translate("Print last working directory to specified file"))
+		f.BoolFunc(name("e", "edit"), i18n.Translate("Edit files"), func(string) error { o.mode = app.Edit; return nil })
+		f.BoolFunc(name("v", "view"), i18n.Translate("Launches the file viewer on a file"), func(string) error { o.mode = app.View; return nil })
 	}
 	f.Usage = func() { printHelp(f, "all") }
 	var help string
@@ -215,7 +216,7 @@ func main() {
 		err = run(o, flag.Args())
 	}
 	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
+		fmt.Fprintln(os.Stderr, i18n.Translate(err.Error()))
 		os.Exit(1)
 	}
 }

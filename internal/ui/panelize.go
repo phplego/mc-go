@@ -4,6 +4,8 @@ import (
 	"slices"
 	"strings"
 
+	"mc-go/internal/i18n"
+
 	"github.com/gdamore/tcell/v2"
 	"github.com/mattn/go-runewidth"
 )
@@ -63,14 +65,14 @@ func (d *PanelCommands) key(e *tcell.EventKey) string {
 			d.input.Edit(e)
 			return ""
 		}
-		switch e.Rune() {
-		case 'l':
+		switch {
+		case mnemonic("Pane&lize", e.Rune()):
 			action = 2
-		case 'r':
+		case mnemonic("&Remove", e.Rune()):
 			action = 3
-		case 'a':
+		case mnemonic("&Add new", e.Rune()):
 			action = 4
-		case 'c':
+		case mnemonic("&Cancel", e.Rune()):
 			return "Cancel"
 		default:
 			switch e.Key() {
@@ -129,16 +131,17 @@ func (d *PanelCommands) draw(v View) {
 		}
 		f.text(5, 3+j, style, runewidth.FillRight(shortName(item.label, f.w-10), f.w-10))
 	}
-	f.text(3, f.h-6, f.base, "Command")
+	f.text(3, f.h-6, f.base, i18n.Translate("Command"))
 	v.bind(&d.input, "in")
 	f.inputField(1, f.h-5, &d.input)
 	if d.focus == 0 {
 		v.ShowCursor(f.x+3, f.y+f.h-5)
 	}
 	f.rule(f.h - 4)
-	x := (f.w - 52) / 2
-	f.control(2, x, f.h-3, "[< Panelize >]", 7)
-	f.control(3, x+15, f.h-3, "[ Remove ]", 2)
-	f.control(4, x+26, f.h-3, "[ Add new ]", 2)
-	f.control(5, x+38, f.h-3, "[ Cancel ]", 2)
+	keys := []string{"Pane&lize", "&Remove", "&Add new", "&Cancel"}
+	x := (f.w - buttonKeysWidth(keys, true, 1) - 4) / 2
+	for i, key := range keys {
+		f.drawButton(i+2, x, f.h-3, i == 0, key)
+		x += manualWidth(key, i == 0) + 1
+	}
 }

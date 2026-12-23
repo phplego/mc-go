@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	"mc-go/internal/i18n"
 	"mc-go/internal/ui"
 	"mc-go/internal/vfs"
 )
@@ -90,7 +91,7 @@ func (a *session) confirmEdit(path string, standalone bool) bool {
 	if err != nil || !info.Mode().IsRegular() || info.Size() <= editorLimit(a.settings.EditorThreshold) {
 		return true
 	}
-	p := &ui.Prompt{Title: "Warning", Message: fmt.Sprintf("File \"%s\" is too large.\nOpen it anyway?", path), Buttons: []string{"Yes", "No"}, Hotkeys: "yn"}
+	p := &ui.Prompt{Title: "Warning", Message: fmt.Sprintf(i18n.Translate("File \"%s\" is too large.\nOpen it anyway?"), path), Buttons: []string{"Yes", "No"}, Hotkeys: "yn"}
 	v := a.view
 	_, yes := waitPrompt(v, p, func() {
 		v.BeginFrame()

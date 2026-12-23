@@ -3,10 +3,9 @@ package ui
 import (
 	"fmt"
 	"slices"
-	"strings"
-	"unicode"
 
 	"mc-go/internal/config"
+	"mc-go/internal/i18n"
 
 	"github.com/gdamore/tcell/v2"
 )
@@ -37,7 +36,7 @@ func (h *hotlist) edit(action rune) {
 		if item := h.selected(); item != nil {
 			dest := &hotlist{moving: true}
 			dest.open(h.group)
-			h.popup = &Dialog{title: "Moving " + item.Name, hotlist: dest}
+			h.popup = &Dialog{title: fmt.Sprintf(i18n.Translate("Moving %s"), item.Name), hotlist: dest}
 		}
 	}
 }
@@ -48,9 +47,9 @@ func (h *hotlist) remove(confirm bool) {
 	item := h.selected()
 	name := shortName(item.Name, 30)
 	if confirm || len(item.Children) > 0 {
-		q := &Dialog{title: "Delete", centerQuery: true, controls: 2, recursive: !confirm, message: fmt.Sprintf("Group \"%s\" is not empty.\nRemove it?", name)}
+		q := &Dialog{title: "Delete", centerQuery: true, controls: 2, recursive: !confirm, message: fmt.Sprintf(i18n.Translate("Group \"%s\" is not empty.\nRemove it?"), name)}
 		if confirm {
-			q.message = fmt.Sprintf(`Are you sure you want to remove entry "%s"?`, name)
+			q.message = fmt.Sprintf(i18n.Translate(`Are you sure you want to remove entry "%s"?`), name)
 			if h.safe {
 				q.focus = 1
 			}
@@ -125,11 +124,11 @@ func (h *hotlist) editKey(e *tcell.EventKey) {
 		return
 	}
 	if q.title == "Delete" {
-		switch unicode.ToLower(e.Rune()) {
-		case 'n':
+		switch {
+		case mnemonic("&No", e.Rune()):
 			h.popup = nil
 			return
-		case 'y':
+		case mnemonic("&Yes", e.Rune()):
 			q.focus = 0
 		default:
 			if e.Key() != tcell.KeyEnter {
@@ -148,13 +147,19 @@ func (h *hotlist) editKey(e *tcell.EventKey) {
 		return
 	}
 	// Accelerators are literal text until focus leaves the input fields.
-	buttons := "aic"
+	buttons := []string{"&Append", "&Insert", "&Cancel"}
 	if q.title == "Add to hotlist" {
-		buttons = "oc"
+		buttons = []string{"&OK", "&Cancel"}
 	}
 	first := q.controls - len(buttons)
 	if e.Key() != tcell.KeyEnter {
-		key := strings.IndexRune(buttons, unicode.ToLower(e.Rune()))
+		key := -1
+		for i, label := range buttons {
+			if mnemonic(label, e.Rune()) {
+				key = i
+				break
+			}
+		}
 		if q.focus < first || key < 0 {
 			q.Key(e, nil)
 			return

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"unicode"
 
 	"mc-go/internal/config"
 	"mc-go/internal/i18n"
@@ -113,12 +114,21 @@ func (v View) glyph(key, fallback string) string {
 
 // put advances in terminal columns. A wide character consumes two cells.
 func put(s tcell.Screen, x, y int, style tcell.Style, text string) {
+	previous := -1
 	for _, r := range text {
 		width := runewidth.RuneWidth(r)
+		if r >= 0x300 && unicode.IsMark(r) {
+			if previous >= 0 {
+				base, comb, attr, _ := s.GetContent(previous, y)
+				s.SetContent(previous, y, base, append(comb, r), attr)
+			}
+			continue
+		}
 		if width == 0 {
 			continue
 		}
 		s.SetContent(x, y, r, nil, style)
+		previous = x
 		x += width
 	}
 }
@@ -158,12 +168,12 @@ func (s View) Draw(panels *[2]panel.Panel, active int, dialog *Dialog) {
 		MenuBar{Horizontal: s.Horizontal}.inactive(s, w)
 		// MC leaves the final menu cell untouched when printing VFS status.
 		if s.ConnectionStatus != "" {
-			put(s, 0, 0, s.Style("core._default_"), fmt.Sprintf("%-*s", w-1, s.ConnectionStatus))
+			put(s, 0, 0, s.Style("core._default_"), fmt.Sprintf("%-*s", w-1, i18n.Translate(s.ConnectionStatus)))
 		}
 	}
 	bottom := s.bottom()
 	if s.Hints {
-		put(s, 0, bottom+1, tcell.StyleDefault, "Hint: Press F10 to quit.")
+		put(s, 0, bottom+1, tcell.StyleDefault, runewidth.Truncate(hint(), w, ""))
 	}
 	for _, i := range []int{1 - active, active} {
 		x, top, width, b := s.PanelBounds(i, &panels[i])
@@ -263,7 +273,7 @@ func (s View) drawPanel(p *panel.Panel, x, first, w, bottom int, active bool) {
 		put(s, x, bottom-2, normal, g("dleftmiddle", "├")+strings.Repeat(g("horiz", "─"), w-2)+g("drightmiddle", "┤"))
 		if summary := p.Summary(); summary != "" {
 			summary = shortName(summary, w-2)
-			put(s, x+(w-len(summary))/2, bottom-2, s.Style("core.marked"), summary)
+			put(s, x+(w-runewidth.StringWidth(summary))/2, bottom-2, s.Style("core.marked"), summary)
 		}
 		style := normal
 		if p.Searching {

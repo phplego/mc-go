@@ -4,7 +4,10 @@ import (
 	"fmt"
 	"strings"
 
+	"mc-go/internal/i18n"
+
 	"github.com/gdamore/tcell/v2"
+	"github.com/mattn/go-runewidth"
 )
 
 // The key grid runs down each column before continuing to the right.
@@ -13,12 +16,12 @@ var keyNames = []string{"Completion/M-tab", "BackTab/S-tab", "Backspace", "Up ar
 // keyName supplies the fixed-width labels used by the terminal diagnostic.
 func keyName(i int) string {
 	if i == 0 {
-		return "Escape"
+		return i18n.Translate("Escape")
 	}
 	if i <= 20 {
-		return fmt.Sprintf("Function key %d", i)
+		return fmt.Sprintf(i18n.Translate("Function key %d"), i)
 	}
-	return keyNames[i-21]
+	return i18n.Translate(keyNames[i-21])
 }
 
 // learnKey treats Escape and F10 as test input. Tab moves to the action
@@ -84,10 +87,10 @@ func (s *Setup) drawLearn(f form) {
 			style = f.role("focus")
 			f.ShowCursor(f.x+x, f.y+y)
 		}
-		f.text(x, y, style, fmt.Sprintf("[%-16s]", keyName(i)))
+		f.text(x, y, style, "["+runewidth.FillRight(shortName(keyName(i), 16), 16)+"]")
 		f.clicks.targets = append(f.clicks.targets, target{left: f.x + x, right: f.x + x + 18, row: f.y + y, id: i, key: tcell.KeyEnter})
 		if ok {
-			f.text(x+19, y, f.base, "OK")
+			f.text(x+19, y, f.base, i18n.Translate("OK"))
 		}
 	}
 	f.rule(15)

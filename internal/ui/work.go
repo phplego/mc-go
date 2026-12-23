@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"mc-go/internal/i18n"
 	"mc-go/internal/operations"
 
 	"github.com/gdamore/tcell/v2"
@@ -141,7 +142,7 @@ func (w *Work) Key(e *tcell.EventKey, v View) string {
 			if action == "List" {
 				continue
 			}
-			if strings.ToLower(action)[hotIndex(action)] == byte(e.Rune()) && e.Rune() < 128 {
+			if mnemonic(workKey(action), e.Rune()) {
 				if action == "Protect" {
 					w.Protect = !w.Protect
 					return ""
@@ -151,6 +152,13 @@ func (w *Work) Key(e *tcell.EventKey, v View) string {
 		}
 	}
 	return ""
+}
+
+func workKey(action string) string {
+	if action == "Protect" {
+		return "Don't overwrite with &zero length file"
+	}
+	return markedKey(action, hotIndex(action))
 }
 
 // hotIndex selects the distinct mnemonic used by each neighboring button.
@@ -231,16 +239,15 @@ func (w *Work) Draw(v View) {
 	}
 	if w.Partial {
 		f.title = w.Action
-		f.w, f.h = 47, 7
+		f.w, f.h = max(buttonWidth(w.actions(), false, 2)+8, runewidth.StringWidth(i18n.Translate("Incomplete file was retrieved"))+6), 7
 		f.warning = true
 		f.base = f.Style("error._default_")
 		f.x, f.y = (width-f.w+1)/2, (height-f.h)/2-1
 		f.frame()
-		f.text(9, 2, f.base, "Incomplete file was retrieved")
+		msg := i18n.Translate("Incomplete file was retrieved")
+		f.text((f.w-runewidth.StringWidth(msg))/2, 2, f.base, msg)
 		f.rule(3)
-		f.control(0, 4, 4, "[ Delete ]", 2)
-		f.control(1, 16, 4, "[ Keep ]", 2)
-		f.control(2, 26, 4, "[ Continue copy ]", 2)
+		f.buttonRow(0, 4, false, 2, "Delete", "Keep", "Continue copy")
 	} else if w.Conflict != nil {
 		if w.Conflict.Chmod {
 			w.drawChmod(f, width, height)
@@ -275,7 +282,9 @@ func (w *Work) drawConflict(f form, width, height int) {
 	c := w.Conflict
 	f.title = "File exists"
 	f.warning = true
-	f.w, f.h = 61, 17
+	actions := w.actions()
+	n := len(actions) - 7
+	f.w, f.h = max(61, workWidth(actions[n+1:len(actions)-1])+6, workWidth(actions[:n])+6), 17
 	f.x, f.y = (width-f.w)/2, (height-f.h)/2
 	f.base = f.Style("error._default_")
 	f.frame()
@@ -288,31 +297,20 @@ func (w *Work) drawConflict(f form, width, height int) {
 		if home != "" && strings.HasPrefix(path, home+"/") {
 			path = "~" + path[len(home):]
 		}
-		f.text(3, 2+i*2, f.base, label+shortName(path, 45))
+		f.text(3, 2+i*2, f.base, i18n.Translate(strings.TrimSuffix(label, " "))+" "+shortName(path, 45))
 		f.text(3, 3+i*2, f.base, fmt.Sprintf("%27d%28s", info.Size(), f.Dates.Date(info.ModTime(), time.Now())))
 	}
 	f.rule(6)
 	f.rule(9)
 	f.rule(13)
-	f.text(20, 7, f.base, "Overwrite this file?")
-	f.text(20, 10, f.base, "Overwrite all files?")
-	actions := w.actions()
-	n := len(actions) - 7
-	x := 18
-	if n == 4 {
-		x = 13
+	for i, key := range []string{"Overwrite this file?", "Overwrite all files?"} {
+		label := i18n.Translate(key)
+		f.text((f.w-runewidth.StringWidth(label))/2, 7+3*i, f.base, label)
 	}
-	for i, name := range actions[:n] {
-		f.control(i, x, 8, "[ "+name+" ]", 2+hotIndex(name))
-		x += len(name) + 5
-	}
+	f.workRow(0, 8, actions[:n])
 	f.checkbox(n, 3, 11, 25, "Don't overwrite with zero length file", w.Protect)
-	x = 3
-	for i, name := range actions[n+1 : len(actions)-1] {
-		f.control(n+1+i, x, 12, "[ "+name+" ]", 2+hotIndex(name))
-		x += len(name) + 5
-	}
-	f.control(len(actions)-1, 26, 14, "[ Abort ]", 2)
+	f.workRow(n+1, 12, actions[n+1:len(actions)-1])
+	f.buttonRow(len(actions)-1, 14, false, 1, "Abort")
 }
 
 // drawProgress uses file and batch counters from the same worker snapshot.
@@ -330,27 +328,26 @@ func (w *Work) drawProgress(f form, width, height int) {
 		f.x, f.y = (width-f.w)/2, (height-f.h)/2
 		f.frame()
 		f.text(3, 2, f.base, shortName(w.FromBase+p.Source, f.w-6))
-		f.text(3, 3, f.base, shortName(fmt.Sprintf("Directories: %d, total size: %d B", p.Directories, p.Total), f.w-6))
+		f.text(3, 3, f.base, shortName(fmt.Sprintf(i18n.Format("Directories: %zu, total size: %s"), p.Directories, fmt.Sprint(p.Total, " ", i18n.Text("B"))), f.w-6))
 		f.rule(4)
-		f.control(0, (f.w-19)/2, 5, "[ Abort ]", 2)
-		f.control(1, (f.w-19)/2+10, 5, "[ Skip ]", 2)
+		f.buttonRow(0, 5, false, 1, "Abort", "Skip")
 		return
 	}
 	if w.Partial || w.Conflict != nil {
 		f.focus = -1
 	}
 	f.frame()
-	f.text(3, 2, f.base, "Source")
+	f.text(3, 2, f.base, i18n.Translate("Source"))
 	// The progress window shows the source path even when a conflict
 	// dialog covers its middle. Only VFS prefixes carry a leading slash.
 	source := strings.TrimPrefix(w.FromBase, "/") + p.Source
 	f.text(3, 3, f.base, shortName(source, f.w-10))
-	f.text(3, 4, f.base, "Target")
+	f.text(3, 4, f.base, i18n.Translate("Target"))
 	f.text(3, 5, f.base, shortName(w.ToBase+p.Target, f.w-10))
 	if w.Conflict == nil {
 		f.gauge(6, p.Bytes, p.Size, w.Classic)
 		if !w.Classic {
-			f.text(3, 7, f.base, fmt.Sprintf("%d / %d B", p.Bytes, p.Size))
+			f.text(3, 7, f.base, fmt.Sprintf("%d / %d %s", p.Bytes, p.Size, i18n.Text("B")))
 		}
 	}
 	f.rule(8)
@@ -361,18 +358,27 @@ func (w *Work) drawProgress(f form, width, height int) {
 			f.gauge(10, p.Done, p.Total, w.Classic)
 		}
 	}
-	x := (f.w - 30) / 2
+	labels := []string{"Skip", "Suspend", "Abort"}
 	if w.Paused {
-		x--
+		labels[1] = "Continue"
 	}
-	for i, label := range []string{"Skip", "Suspend", "Abort"} {
-		if i == 1 && w.Paused {
-			label = "Continue"
-		}
-		f.control(i, x, f.h-3, "[ "+label+" ]", 2+hotIndex(label))
-		x += len(label) + 5
-	}
+	f.workRow(0, f.h-3, labels)
 }
+
+// workRow uses the operation-specific mnemonics, including Con&tinue.
+func (f form) workRow(first, y int, labels []string) {
+	f.keyRow(first, y, false, 1, workKeys(labels))
+}
+
+func workKeys(labels []string) []string {
+	keys := make([]string, len(labels))
+	for i, label := range labels {
+		keys[i] = workKey(label)
+	}
+	return keys
+}
+
+func workWidth(labels []string) int { return buttonKeysWidth(workKeys(labels), false, 1) }
 
 // gauge clamps percentages because a source can grow after totals were read.
 func (f form) gauge(y int, n, total int64, classic bool) {

@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"strings"
 
+	"mc-go/internal/i18n"
 	"mc-go/internal/shell"
 	"mc-go/internal/ui"
 
@@ -149,7 +150,7 @@ func (a *session) pauseAfterRun() {
 	if mode == 0 || mode == 1 && (os.Getenv("TERM") != "dumb" && os.Getenv("TERM") != "") {
 		return
 	}
-	os.Stdout.WriteString("Press any key to continue...")
+	os.Stdout.WriteString(i18n.Translate("Press any key to continue..."))
 	waitTerminalKey()
 	os.Stdout.WriteString("\r\n")
 }

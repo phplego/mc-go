@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"mc-go/internal/editor"
+	"mc-go/internal/i18n"
 	"mc-go/internal/ui"
 	"mc-go/internal/vfs"
 )
@@ -14,7 +15,7 @@ import (
 // askLock runs before the triggering edit. Ignore and Esc both let the
 // edit proceed while leaving the existing link in place for its owner.
 func (a *session) askLock(file, owner string, pid int) bool {
-	p := &ui.Prompt{Title: "File locked", Message: fmt.Sprintf("File %q is already being edited.\nUser: %s\nProcess ID: %d", file, owner, pid),
+	p := &ui.Prompt{Title: "File locked", Message: fmt.Sprintf(i18n.Translate("File \"%s\" is already being edited.\nUser: %s\nProcess ID: %d"), file, owner, pid),
 		Buttons: []string{"Grab lock", "Ignore lock"}, Hotkeys: "gi"}
 	d := a.doc
 	previous := d.prompt
@@ -134,13 +135,13 @@ func (a *session) requestClose(all bool) {
 	}
 	name := d.edit.Path
 	if name == "" {
-		name = "[NoName]"
+		name = i18n.Translate("[NoName]")
 	}
 	if a.closingScreens {
-		d.prompt = &ui.Prompt{Title: "Quit", Message: "Midnight Commander is being shut down.\nSave modified file " + name + "?", Buttons: []string{"Yes", "No"}}
+		d.prompt = &ui.Prompt{Title: "Quit", Message: fmt.Sprintf(i18n.Translate("Midnight Commander is being shut down.\nSave modified file %s?"), name), Buttons: []string{"Yes", "No"}}
 		return
 	}
-	d.prompt = &ui.Prompt{Title: "Close file", Message: "File " + name + " was modified.\nSave before close?", Buttons: []string{"Yes", "No", "Cancel"}, Focus: 2}
+	d.prompt = &ui.Prompt{Title: "Close file", Message: fmt.Sprintf(i18n.Translate("File %s was modified.\nSave before close?"), name), Buttons: []string{"Yes", "No", "Cancel"}, Focus: 2}
 }
 
 // closeDocument runs only after the top document is safe to close. Stop at
