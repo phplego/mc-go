@@ -5,6 +5,7 @@ import (
 	"os"
 	"strings"
 
+	"mc-go/internal/editor"
 	"mc-go/internal/i18n"
 	"mc-go/internal/profile"
 	"mc-go/internal/ui"
@@ -62,7 +63,9 @@ func (d *document) save(closeFile bool, stage string) bool {
 		return false
 	}
 	if err := b.Save(); err != nil {
-		d.error(err)
+		if err != editor.ErrSaveCancelled {
+			d.error(err)
+		}
 		return false
 	}
 	return true

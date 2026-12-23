@@ -25,6 +25,29 @@ func (a *session) askLock(file, owner string, pid int) bool {
 	return grab
 }
 
+// askDetach distinguishes writing through the inode from cancelling the save.
+func (a *session) askDetach() (bool, bool) {
+	p := &ui.Prompt{Title: "Warning", Message: "File has hard-links. Detach before saving?", Buttons: []string{"Yes", "No", "Cancel"}, Hotkeys: "ync"}
+	d := a.doc
+	previous := d.prompt
+	d.prompt = p
+	defer func() { d.prompt = previous }()
+	for {
+		key := waitKey(a.view, p, a.drawDocument)
+		if key == nil {
+			return false, false
+		}
+		switch p.Key(key) {
+		case "Yes":
+			return true, true
+		case "No":
+			return false, true
+		case "Cancel":
+			return false, false
+		}
+	}
+}
+
 // unlockEditors also covers a terminal disconnect with suspended screens.
 // Normal quits already release each file when its editor window closes.
 func (a *session) unlockEditors() {
@@ -92,7 +115,9 @@ func (a *session) finishSave() {
 	d.destination = nil
 	ending := [...]string{"", "\n", "\r\n", "\r"}[d.lineMode]
 	if err := d.edit.SaveAs(dst, ending); err != nil {
-		d.error(err)
+		if err != editor.ErrSaveCancelled {
+			d.error(err)
+		}
 		return
 	}
 	if a.settings.Syntax {
@@ -141,7 +166,7 @@ func (a *session) requestClose(all bool) {
 		d.prompt = &ui.Prompt{Title: "Quit", Message: fmt.Sprintf(i18n.Translate("Midnight Commander is being shut down.\nSave modified file %s?"), name), Buttons: []string{"Yes", "No"}}
 		return
 	}
-	d.prompt = &ui.Prompt{Title: "Close file", Message: fmt.Sprintf(i18n.Translate("File %s was modified.\nSave before close?"), name), Buttons: []string{"Yes", "No", "Cancel"}, Focus: 2}
+	d.prompt = &ui.Prompt{Title: "Close file", Message: fmt.Sprintf(i18n.Translate("File %s was modified.\nSave before close?"), name), Buttons: []string{"Yes", "No", "Cancel"}, Hotkeys: "ync", Focus: 2}
 }
 
 // closeDocument runs only after the top document is safe to close. Stop at

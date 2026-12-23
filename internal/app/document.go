@@ -147,6 +147,7 @@ func (a *session) internalDocument(edit bool, path string) error {
 	if edit {
 		d.edit.Options = a.settings.Editing
 		d.edit.AskLock = a.askLock
+		d.edit.AskDetach = a.askDetach
 		if !remote && path != "" && a.panels[a.active].Archive == nil {
 			a.filePosition(d.edit, false)
 		}

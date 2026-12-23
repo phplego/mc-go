@@ -6,6 +6,9 @@ import (
 	"strings"
 )
 
+// ErrSaveCancelled leaves the editor open and its pending edits intact.
+var ErrSaveCancelled = errors.New("save cancelled")
+
 // Save modes use the numeric values stored in MC's ini.
 const (
 	QuickSave = iota

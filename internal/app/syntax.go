@@ -36,6 +36,7 @@ func (a *session) editCatalog() error {
 	}
 	b.Options = a.settings.Editing
 	b.AskLock = a.askLock
+	b.AskDetach = a.askDetach
 	a.doc = &document{edit: b, parent: a.doc, catalog: true, first: true}
 	if a.settings.Syntax {
 		a.doc.loadSyntax()

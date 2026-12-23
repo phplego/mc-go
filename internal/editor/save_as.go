@@ -13,6 +13,7 @@ func (b *Buffer) SaveAs(dst *Buffer, ending string) error {
 	if dst.Path == b.Path {
 		dst.original, dst.newFile, dst.target = b.original, b.newFile, b.target
 		dst.writeBack = b.writeBack
+		dst.shared = b.shared
 	}
 	dst.Options, dst.Text = b.Options, b.Text
 	if ending != "" {
@@ -21,6 +22,7 @@ func (b *Buffer) SaveAs(dst *Buffer, ending string) error {
 		dst.Text = strings.ReplaceAll(lf, "\n", ending)
 	}
 	dst.AskLock = b.AskLock
+	dst.AskDetach = b.AskDetach
 	if err := b.saveTo(dst); err != nil {
 		return err
 	}
@@ -33,6 +35,7 @@ func (b *Buffer) SaveAs(dst *Buffer, ending string) error {
 		// was needed and the original undo history can stay in place.
 		b.Path, b.target, b.original = dst.Path, dst.target, dst.Text
 		b.writeBack = dst.writeBack
+		b.shared = dst.shared
 		b.modified, b.newFile = false, false
 	}
 	if ending != "" {

@@ -17,7 +17,10 @@ import (
 type Buffer struct {
 	// AskLock enables MC file locks for an interactive editor. Return true
 	// to take over a live lock or false to keep editing without ownership.
-	AskLock   func(file, owner string, pid int) bool
+	AskLock func(file, owner string, pid int) bool
+	// AskDetach decides whether quick save should break a hard link.
+	AskDetach func() (detach, proceed bool)
+	shared    os.FileInfo
 	locked    os.FileInfo
 	writeBack func(original, text string, create bool) error
 	Column    bool
@@ -133,12 +136,28 @@ func (b *Buffer) write() error {
 		if err != nil {
 			return err
 		}
-		if !info.Mode().IsRegular() || info.Sys().(*syscall.Stat_t).Nlink != 1 {
-			return errors.New("cannot replace a linked or special file")
+		if !info.Mode().IsRegular() {
+			return errors.New("cannot replace a special file")
 		}
-		if b.SaveMode == QuickSave {
+		quick := b.SaveMode == QuickSave
+		if quick && info.Sys().(*syscall.Stat_t).Nlink > 1 && (b.shared == nil || !os.SameFile(info, b.shared)) {
+			if b.AskDetach == nil {
+				return errors.New("hard link requires a save decision")
+			}
+			detach, ok := b.AskDetach()
+			if !ok {
+				return ErrSaveCancelled
+			}
+			quick = !detach
+		}
+		if quick {
 			if err := b.quickSave(info); err != nil {
 				return err
+			}
+			if info.Sys().(*syscall.Stat_t).Nlink > 1 {
+				b.shared = info
+			} else {
+				b.shared = nil
 			}
 			b.original, b.modified = b.Text, false
 			return nil
@@ -168,6 +187,9 @@ func (b *Buffer) write() error {
 		b.original = b.Text
 		b.modified = false
 		return nil
+	}
+	if current, err := os.Lstat(b.target); err != nil || !os.SameFile(info, current) {
+		return errors.New("file replaced during save")
 	}
 	if err := b.checkOriginal(); err != nil {
 		return err

@@ -75,17 +75,34 @@ func unchanged(path string, expected os.FileInfo) error {
 // regular stages writes beside the destination. Cancellation, short reads and
 // failed allocations leave the existing file untouched, even for Append.
 func (t *transfer) regular(src, dst string, info, old os.FileInfo) error {
+	entry := old
+	symlink := old != nil && old.Mode()&os.ModeSymlink != 0
+	if symlink {
+		target, err := os.Stat(dst)
+		if err != nil && !(t.Action == "Move" && errors.Is(err, os.ErrNotExist)) {
+			return err
+		}
+		if target != nil && os.SameFile(info, target) {
+			return fmt.Errorf("source and destination are the same file: %s", src)
+		}
+		old = target
+	}
+	linked := old != nil && (symlink || multipleNames(old))
 	action := "Yes"
 	var err error
-	if old != nil {
-		if !old.Mode().IsRegular() {
+	if entry != nil {
+		if old != nil && !old.Mode().IsRegular() {
 			return fmt.Errorf("cannot replace a link or special file: %s", dst)
 		}
-		action, err = t.decide(Conflict{Source: src, Target: dst, New: info, Existing: old})
+		existing := old
+		if t.Action == "Move" {
+			existing = entry
+		}
+		action, err = t.decide(Conflict{Source: src, Target: dst, New: info, Existing: existing})
 		if err != nil {
 			return err
 		}
-		if err = unchanged(dst, old); err != nil {
+		if err = unchanged(dst, entry); err != nil {
 			return err
 		}
 		// A local rename keeps the inode and all hard links. Append and Reget need a
@@ -103,6 +120,9 @@ func (t *transfer) regular(src, dst string, info, old os.FileInfo) error {
 				return err
 			}
 		}
+	}
+	if symlink && old == nil {
+		return fmt.Errorf("cannot write through a dangling link: %s", dst)
 	}
 	in, err := os.Open(src)
 	if err != nil {
@@ -122,12 +142,37 @@ func (t *transfer) regular(src, dst string, info, old os.FileInfo) error {
 	}
 	defer os.Remove(dir)
 	tmp := filepath.Join(dir, "data")
-	out, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, info.Mode().Perm())
+	// A new file without Preserve uses the process umask. A replacement
+	// keeps the existing permissions rather than exposing private data.
+	mode := os.FileMode(0666)
+	if t.Preserve || old != nil {
+		// An interrupted copy may be kept before final metadata is applied.
+		mode = info.Mode().Perm() & 0600
+	}
+	out, err := os.OpenFile(tmp, os.O_RDWR|os.O_CREATE|os.O_EXCL, mode)
 	if err != nil {
 		return err
 	}
 	defer os.Remove(tmp)
 	err = t.write(out, in, dst, info, old, action)
+	if err == nil && !linked {
+		if t.Preserve && action != "Append" && action != "Reget" {
+			err = preserveLocal(out, info)
+		} else if old != nil {
+			err = out.Chmod(old.Mode().Perm())
+		}
+		if err == nil {
+			err = os.Chtimes(tmp, info.ModTime(), info.ModTime())
+		}
+	}
+	if err == nil && linked {
+		if err = unchanged(dst, entry); err == nil && t.Action == "Move" {
+			err = unchanged(src, info)
+		}
+		if err == nil {
+			err = t.publishLinked(out, dst, old, info, action)
+		}
+	}
 	if closeErr := out.Close(); closeErr != nil {
 		return closeErr
 	}
@@ -145,13 +190,20 @@ func (t *transfer) regular(src, dst string, info, old os.FileInfo) error {
 			return err
 		}
 	}
-	if old == nil {
-		err = renameExclusive(tmp, dst)
-	} else if err = unchanged(dst, old); err == nil {
-		err = os.Rename(tmp, dst)
+	if !linked {
+		if old == nil {
+			err = renameExclusive(tmp, dst)
+		} else if err = unchanged(dst, entry); err == nil {
+			err = os.Rename(tmp, dst)
+		}
 	}
 	if err != nil {
 		return err
+	}
+	if !symlink && action != "Append" && action != "Reget" {
+		if err = t.rememberLink(info, dst); err != nil {
+			return err
+		}
 	}
 	if t.Action == "Move" {
 		return os.Remove(src)
@@ -199,9 +251,11 @@ func (t *transfer) write(out, in stream, dst string, info, old os.FileInfo, acti
 	if err := t.pump(out, in, info.Size()-t.progress.Bytes, true); err != nil {
 		return err
 	}
+	// Local transfers apply metadata to the published inode in regular.
+	if t.From == (Endpoint{}) && t.To == (Endpoint{}) {
+		return nil
+	}
 	if t.Preserve || t.Action == "Move" {
-		// Appending preserves the destination mode but takes the timestamp
-		// from the source, just like an ordinary preserved copy.
 		if action != "Append" && action != "Reget" {
 			if err := out.Chmod(info.Mode().Perm()); err != nil {
 				return err

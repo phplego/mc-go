@@ -16,8 +16,22 @@ as its compatibility reference.
   replacing the original, so a failed write cannot leave half the edits
   in place.
 
-These operations need space for a complete replacement file. Other hard
-links keep pointing to the previous version.
+Allow space for a complete replacement file. In the hex viewer, other
+hard links keep pointing to the previous version.
+
+## Local links and permissions
+
+- **F4 editor.** When saving a file with multiple hard links in Quick save
+  mode, choose Yes to detach the edited name, No to update all names, or
+  Cancel to keep editing.
+- **F5 copy.** Overwriting a hard link updates the other names. Copying
+  onto a symbolic link to a regular file updates its target. The copy is
+  staged first. An I/O failure during the final in-place write can leave
+  partial contents.
+- **F6 move.** A rename replaces the destination entry. Across filesystems,
+  mc-go copies the data before removing the source.
+- **Preserve attributes.** Local copies preserve special permission bits.
+  When running as root, mc-go also restores the source owner and group.
 
 ## Faster navigation and search in the F3 viewer
 

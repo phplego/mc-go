@@ -160,6 +160,7 @@ func TestKeepIncomplete(t *testing.T) {
 		t.Fatal(err)
 	}
 	r.Preallocate = true
+	r.Preserve = true
 	var written int64
 	r.Update = func(p Progress) error {
 		if p.Bytes > 0 {
@@ -172,7 +173,7 @@ func TestKeepIncomplete(t *testing.T) {
 		t.Fatal(err)
 	}
 	info, err := os.Stat(r.Target)
-	if err != nil || info.Size() != written || written == 0 || written >= 1<<20 {
+	if err != nil || info.Mode().Perm()&0077 != 0 || info.Size() != written || written == 0 || written >= 1<<20 {
 		t.Fatal(info, written, err)
 	}
 }

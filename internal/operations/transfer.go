@@ -34,6 +34,7 @@ type transfer struct {
 	policy      Decision
 	ignoreChmod bool
 	ancestors   []os.FileInfo
+	links       map[inode]copiedLink
 }
 
 // tick lets the UI pause or cancel during both discovery and actual writes.
@@ -194,7 +195,7 @@ func (t *transfer) entry(src, dst string) error {
 		}
 		p.Size = info.Size()
 		p.NewFile = old == nil
-		if err = t.regular(src, dst, info, old); err != nil {
+		if err = t.copyRegular(src, dst, info, old); err != nil {
 			return err
 		}
 	}
@@ -206,7 +207,7 @@ func (t *transfer) entry(src, dst string) error {
 }
 
 // directory rejects loops and destinations inside the source, including
-// aliases through parent symlinks. Existing directories retain their mode.
+// aliases through parent symlinks. Apply final directory permissions after copying children.
 func (t *transfer) directory(src, dst string, info os.FileInfo, exists bool) error {
 	for _, parent := range t.ancestors {
 		if os.SameFile(info, parent) {
@@ -228,7 +229,11 @@ func (t *transfer) directory(src, dst string, info os.FileInfo, exists bool) err
 			return errors.New("cannot copy a directory into itself")
 		}
 		if !exists {
-			if err = os.Mkdir(dst, 0777); err != nil {
+			mode := os.FileMode(0777)
+			if t.Preserve || t.Action == "Move" {
+				mode = 0700
+			}
+			if err = os.Mkdir(dst, mode); err != nil {
 				return err
 			}
 		}
@@ -255,10 +260,12 @@ func (t *transfer) directory(src, dst string, info os.FileInfo, exists bool) err
 		return nil
 	}
 	if t.Preserve || t.Action == "Move" {
-		if !exists {
-			if err = os.Chmod(dst, info.Mode().Perm()); err != nil {
-				return err
-			}
+		dir, err := os.OpenFile(dst, os.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW, 0)
+		if err != nil {
+			return err
+		}
+		if err = errors.Join(preserveLocal(dir, info), dir.Close()); err != nil {
+			return err
 		}
 		if err = os.Chtimes(dst, info.ModTime(), info.ModTime()); err != nil {
 			return err
