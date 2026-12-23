@@ -55,3 +55,16 @@ can find its data files. **Both programs share the same user settings.**
 CGO_ENABLED=0 go build -trimpath -buildvcs=false -o mc-go ./cmd/mc
 ./mc-go
 ```
+
+## Tests
+
+Run the Go tests from the repository root.
+
+```sh
+go test ./...
+```
+
+No remote account or running SSH server is required. SFTP tests use a
+local OpenSSH subsystem when available. Some tests skip when optional
+tools, dictionaries or MC data files are missing. Use `go test -v ./...`
+to see which checks ran.
